@@ -1,0 +1,46 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { COOKIE_SESION } from "@/server/auth/contexto";
+import { cerrarSesion, iniciarSesion } from "@/server/auth/sesiones";
+
+export type EstadoIngreso = { error?: string };
+
+function texto(formulario: FormData, campo: string) {
+  const valor = formulario.get(campo);
+  return typeof valor === "string" ? valor : "";
+}
+
+export async function irANegocioAccion(formulario: FormData) {
+  const codigo = texto(formulario, "codigo").trim().toLowerCase();
+  redirect(`/ingresar/${encodeURIComponent(codigo)}`);
+}
+
+export async function ingresarAccion(slug: string, _previo: EstadoIngreso, formulario: FormData): Promise<EstadoIngreso> {
+  const sesion = await iniciarSesion({
+    slug,
+    email: texto(formulario, "email"),
+    contrasena: texto(formulario, "contrasena"),
+  });
+  if (!sesion) {
+    return { error: "No pudimos iniciar sesión. Revisa tus datos; tras varios intentos fallidos la cuenta se bloquea 15 minutos." };
+  }
+
+  (await cookies()).set(COOKIE_SESION, sesion.token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    expires: sesion.expiraEn,
+  });
+  redirect("/panel");
+}
+
+export async function salirAccion() {
+  const almacen = await cookies();
+  const token = almacen.get(COOKIE_SESION)?.value;
+  if (token) await cerrarSesion(token);
+  almacen.delete(COOKIE_SESION);
+  redirect("/ingresar");
+}

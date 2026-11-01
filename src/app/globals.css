@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+:root {
+  --marca-primario: #1d4ed8;
+  --marca-sobre-primario: #ffffff;
+  --marca-secundario: #0f766e;
+  --fuente: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --background: #ffffff;
+  --foreground: #171717;
+  --superficie: #f5f5f5;
+  --borde: #737373;
+  --linea: #e5e5e5;
+  --texto-suave: #525252;
+  --error: #b91c1c;
+}
+
+[data-tema="oscuro"] {
+  --background: #111827;
+  --foreground: #f3f4f6;
+  --superficie: #1f2937;
+  --borde: #9ca3af;
+  --linea: #374151;
+  --texto-suave: #d1d5db;
+  --error: #fca5a5;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-superficie: var(--superficie);
+  --color-linea: var(--linea);
+  --color-suave: var(--texto-suave);
+  --color-marca: var(--marca-primario);
+  --color-sobre-marca: var(--marca-sobre-primario);
+  --color-marca2: var(--marca-secundario);
+  --color-error: var(--error);
+  --font-sans: var(--fuente);
+}
+
+body {
+  background: #ffffff;
+  color: #171717;
+}
+
+.lienzo {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--fuente);
+  min-height: 100dvh;
+}
+
+.campo {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+}
+
+.boton {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  background: var(--marca-primario);
+  color: var(--marca-sobre-primario);
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.boton:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.boton-secundario {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+:is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}

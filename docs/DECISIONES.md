@@ -1,0 +1,85 @@
+# Decisiones
+
+## 2026-11-01 — Colombia como primer país
+
+- **Motivo:** decisión del dueño del proyecto.
+- **Alternativas evaluadas:** México, Perú y Ecuador.
+- **Consecuencias:** moneda COP e impuestos colombianos. Los requisitos de facturación electrónica de la DIAN están por confirmar antes de la etapa 3. Impuestos y moneda se mantienen como configuración para no cerrar otros países.
+
+## 2026-11-01 — Tienda como primer piloto
+
+- **Motivo:** el flujo de mostrador es la base del flujo de distribuidora.
+- **Alternativas evaluadas:** empezar por distribuidora.
+- **Consecuencias:** la distribuidora llega en la etapa 5. El modelo de datos no debe impedir pedidos, crédito ni despacho.
+
+## 2026-11-01 — Venta sin internet desde el inicio
+
+- **Motivo:** la caja no debe detenerse cuando falla la conexión.
+- **Alternativas evaluadas:** preparar la arquitectura e implementar después; exigir conexión siempre.
+- **Consecuencias:** más trabajo en la etapa 3. Se necesitan cola local, identificadores generados en el dispositivo, rangos de consecutivos por caja y revisión de existencias al sincronizar. Las existencias vistas sin conexión pueden estar desactualizadas.
+
+## 2026-11-01 — Stack: PWA con Next.js, TypeScript y PostgreSQL
+
+- **Motivo:** un solo lenguaje, un solo despliegue y uso en PC, tableta y celular. La seguridad a nivel de fila refuerza el aislamiento entre tenants.
+- **Alternativas evaluadas:** ninguna en detalle; el dueño del proyecto aprobó la recomendación.
+- **Consecuencias:** en un navegador, el acceso a periféricos como impresoras y cajones tiene límites que deben probarse con el hardware real del piloto.
+
+## 2026-11-01 — SQL directo con `pg`, sin ORM
+
+- **Motivo:** el aislamiento exige controlar cada transacción y sus políticas, que se expresan mejor en SQL.
+- **Alternativas evaluadas:** Drizzle, que añade una capa sin resolver ese control.
+- **Consecuencias:** las consultas se escriben a mano y siempre parametrizadas.
+
+## 2026-11-01 — Sesiones y contraseñas propias, sin dependencias
+
+- **Motivo:** cada cuenta pertenece a un negocio, y `node:crypto` ya ofrece scrypt.
+- **Alternativas evaluadas:** bibliotecas de autenticación y proveedores externos.
+- **Consecuencias:** somos responsables de mantener este código. Se reevaluará al necesitar recuperación de contraseñas por correo o inicio de sesión con terceros.
+
+## 2026-11-01 — Entrada por código de negocio; subdominios después
+
+- **Motivo:** funciona sin configurar DNS, en local y en producción.
+- **Alternativas evaluadas:** subdominio por negocio desde el inicio.
+- **Consecuencias:** cada caja debe guardar su dirección `/ingresar/<código>`. La sección 3 del superprompt prevé subdominios; quedan pendientes.
+
+## 2026-11-01 — Desactivar `cacheComponents` y `partialPrefetching`
+
+- **Motivo:** venían activos en la plantilla de Next.js. Casi todas las pantallas dependen de la sesión, así que no aportan y añaden complejidad.
+- **Alternativas evaluadas:** mantenerlos y envolver cada pantalla en `Suspense`.
+- **Consecuencias:** las pantallas con sesión se generan en cada petición, que es lo correcto para datos de un POS.
+
+## 2026-11-01 — Fuentes del sistema, sin Google Fonts
+
+- **Motivo:** no dependen de la red, algo acorde con la venta sin internet.
+- **Alternativas evaluadas:** fuentes Geist de la plantilla.
+- **Consecuencias:** el aspecto puede variar ligeramente según el dispositivo.
+
+## 2026-11-01 — El precio de venta incluye el impuesto
+
+- **Motivo:** es el valor que se exhibe y cobra en el mostrador.
+- **Alternativas evaluadas:** guardar el precio sin impuesto y sumarlo al vender.
+- **Consecuencias:** la etapa 3 debe desglosar la base y el impuesto a partir del precio. Hay que confirmar la regla de redondeo con un contador. Una distribuidora podría necesitar precios sin impuesto más adelante.
+
+## 2026-11-01 — Todo producto vende mediante variantes
+
+- **Motivo:** un solo modelo sirve para productos simples y con tallas o presentaciones.
+- **Alternativas evaluadas:** productos simples y variables por separado, que duplica la lógica de ventas e inventario.
+- **Consecuencias:** un producto simple tiene una variante oculta llamada Única.
+
+## 2026-11-01 — Importación de todo o nada, y solo de productos nuevos
+
+- **Motivo:** una importación parcial deja difícil saber qué entró. Repetir el archivo no debe duplicar datos.
+- **Alternativas evaluadas:** importar las filas válidas e informar el resto; actualizar productos existentes.
+- **Consecuencias:** un archivo con errores debe corregirse completo. Actualizar precios en bloque queda pendiente.
+
+## 2026-11-01 — Rechazar valores como `1.500`
+
+- **Motivo:** en Colombia `1.500` suele significar mil quinientos, mientras que un sistema puede leerlo como 1,5. Un error así dañaría precios sin que nadie lo note.
+- **Alternativas evaluadas:** interpretar el punto como separador de miles, que falla con los archivos que usan punto decimal.
+- **Consecuencias:** quien digita debe escribir `1500`. El mensaje de error lo explica.
+
+## 2026-11-01 — Sin traslados entre bodegas en esta etapa
+
+- **Motivo:** el piloto es una tienda con una sola bodega, y aún no hay pantalla para crear otras.
+- **Alternativas evaluadas:** construirlos ahora.
+- **Consecuencias:** se añadirán cuando se pueda crear más de una bodega.

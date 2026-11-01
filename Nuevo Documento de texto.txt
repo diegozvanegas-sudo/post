@@ -1,0 +1,118 @@
+Sí, pero hay una diferencia clave: guardar las instrucciones no es lo mismo que guardar el conocimiento del código de la aplicación.
+
+Para conseguir lo que quieres —que Claude conozca tu aplicación, recuerde cómo está construida, no tenga que releer todo cada vez y pregunte antes de cambiar código— te recomiendo organizarlo en varias capas.
+
+La documentación oficial de Claude Code confirma que `CLAUDE.md` se carga automáticamente al iniciar una sesión y que conviene mantenerlo breve, usando archivos adicionales para los detalles que solo hacen falta en ciertas tareas.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://support.claude.com\&sz=32)
+
+Claude Help Center+1
+
+
+
+## La estructura que te recomiendo
+
+1\. `CLAUDE.md` — reglas permanentes
+
+Se carga al iniciar
+
+Contiene las reglas de trabajo, la obligación de preguntar antes de modificar código, las pruebas, la seguridad y los archivos que debe consultar.
+
+2\. `docs/ARQUITECTURA.md` — cómo está construida la aplicación
+
+Guarda los módulos, tecnologías, relaciones entre componentes, estructura de carpetas, base de datos e integraciones. Claude consulta las secciones relevantes cuando necesita conocerlas.
+
+3\. `docs/ESTADO_PROYECTO.md` — memoria de progreso
+
+Registra qué funciona, qué falta, errores conocidos, decisiones aprobadas y cuál es el siguiente paso. Se actualiza después de cada tarea importante.
+
+4\. El código real — fuente de verdad
+
+Claude consulta los archivos reales cuando necesita implementar algo. La documentación le permite encontrar rápidamente lo importante, pero no sustituye la comprobación del código actual.
+
+## ¿Así se gastan menos tokens?
+
+Sí, si lo organizas correctamente. No necesitas pedirle a Claude que lea todos los archivos en cada tarea.
+
+- Las reglas principales se cargan automáticamente.
+- La arquitectura le indica dónde buscar.
+- El estado del proyecto evita reconstruir el historial de trabajo.
+- Claude lee únicamente los archivos pertinentes para la tarea.
+- `/clear` permite comenzar una tarea nueva sin arrastrar toda la conversación anterior.
+
+Hay un matiz: los archivos que Claude lee y el historial de conversación consumen contexto. Un `CLAUDE.md` extenso sigue ocupando espacio aunque parte de su entrada pueda aprovechar la caché de prompts.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://support.claude.com\&sz=32)
+
+Claude Help Center+1
+
+
+
+## Cómo hacer que Claude conozca tu aplicación desde el principio
+
+Lo mejor es hacer una auditoría inicial del proyecto y convertir sus resultados en documentación permanente. No tienes que explicarle toda la aplicación manualmente.
+
+Este sería el prompt para ejecutar una sola vez al iniciar el proyecto:
+
+Quiero que prepares este proyecto para trabajar con Claude Code de forma permanente, eficiente y con el menor consumo de contexto innecesario.
+
+Antes de modificar cualquier archivo, realiza una auditoría de solo lectura del proyecto.
+
+OBJETIVOS:
+
+1. Inspecciona la estructura de carpetas, los archivos de código, las dependencias, las pruebas y la configuración.
+2. Identifica la arquitectura real, los módulos existentes, las relaciones entre componentes, los modelos de datos y las integraciones.
+3. Identifica las funciones implementadas, las incompletas y las que presentan errores verificables.
+4. No inventes funcionalidades ni afirmes que algo funciona sin comprobarlo.
+5. Diseña una documentación permanente para evitar tener que reconstruir el contexto en cada sesión.
+
+PREPARA ESTA ESTRUCTURA DOCUMENTAL:
+
+- `CLAUDE.md`: reglas permanentes, autorización previa para modificar código y referencias a la documentación.
+- `docs/ARQUITECTURA.md`: tecnologías, estructura, módulos, dependencias y flujo de datos.
+- `docs/ESTADO_PROYECTO.md`: funcionalidades verificadas, pendientes, errores conocidos y próximo paso.
+- `docs/DECISIONES.md`: decisiones técnicas aprobadas y sus motivos.
+- `docs/PRUEBAS.md`: pruebas existentes, comandos, resultados y cobertura conocida.
+
+REGLAS:
+
+- No modifiques código fuente durante esta auditoría.
+- No elimines ni sobrescribas archivos.
+- No ejecutes migraciones, instalaciones ni comandos destructivos.
+- Distingue los hechos comprobados de las hipótesis.
+- No leas indiscriminadamente archivos enormes o dependencias externas innecesarias.
+- Examina primero los archivos que permitan comprender la estructura general y después los módulos relevantes.
+- Identifica las contradicciones entre el código y la documentación existente.
+
+Al terminar, presenta un resumen de los hallazgos, la estructura documental propuesta y los archivos que necesitas crear o actualizar.
+
+**Espera mi autorización antes de crear o modificar archivos.**
+
+Después de que apruebe la documentación, mantén actualizado el estado del proyecto tras cada tarea importante. En futuras sesiones, consulta primero las instrucciones y la documentación pertinente, comprueba el código real de los archivos afectados y evita releer módulos que no tengan relación con la tarea.
+
+La documentación sirve para localizar y comprender el proyecto; el código actual y las pruebas son la fuente de verdad.
+
+## Mi recomendación para el trabajo diario
+
+| Cuando necesites...                  | Qué hacer                                                |
+| ------------------------------------ | -------------------------------------------------------- |
+| Empezar una sesión nueva             | Abrir Claude Code en la raíz del proyecto.               |
+| Comenzar otra tarea                  | Ejecutar `/clear` y describir la nueva tarea.            |
+| Entender el consumo de contexto      | Ejecutar `/context`.                                     |
+| Continuar una tarea larga            | Ejecutar `/compact` cuando convenga.                     |
+| Consultar el uso de la sesión        | Ejecutar `/cost` si está disponible en tu configuración. |
+| Revisar un cambio antes de aprobarlo | Utilizar Plan Mode y revisar el diff.                    |
+
+Estos comandos y sus funciones están documentados en la [guía de Claude Code](https://support.claude.com/en/articles/14553413-claude-code-cheatsheet?utm_source=chatgpt.com).&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://support.claude.com\&sz=32)
+
+Claude Help Center+1
+
+
+
+Importante: las instrucciones en lenguaje natural no garantizan por sí solas que Claude siempre se detenga. Para hacer cumplir mejor la autorización previa, configura también los permisos de Claude Code y evita habilitar modos que acepten automáticamente las modificaciones. Revisa sus opciones con `/permissions`.
+
+En cuanto a que Claude «aprenda» del código: no necesitas entrenar el modelo. Lo que necesitas es documentación persistente, memoria del proyecto, control de versiones y consulta selectiva del código real. Así puede retomar el trabajo en sesiones futuras sin depender de que recuerde una conversación anterior.
+
+Mi consejo final es mantener `CLAUDE.md` corto y dejar el conocimiento detallado en `docs/`. De esa manera tendrás las reglas siempre presentes sin cargar toda la historia de la aplicación en cada tarea.

@@ -1,0 +1,5 @@
+producto;categoria;impuesto;unidad;variante;sku;codigo_barras;precio;costo;stock_minimo;existencia_inicial
+Ejemplo gaseosa 400 ml;Bebidas;IVA 19%;unidad;;GAS400;7700000000017;2500;1800;10;48
+Ejemplo camiseta;Ropa;IVA 19%;unidad;Talla M;CAM-M;;35000;20000;2;5
+Ejemplo camiseta;Ropa;IVA 19%;unidad;Talla L;CAM-L;;35000;20000;2;3
+Ejemplo arroz a granel;Granos;Sin IVA;kg;;ARR01;;4200,50;3100;5;12,5
