@@ -151,6 +151,9 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     setCargando(false);
     if (!nuevos) return;
     setDatos(nuevos);
+    // La venta en pantalla toma el precio vigente: si no, el servidor la rechazaría una y otra vez.
+    const catalogo = nuevos.catalogo;
+    setLineas((actuales) => actuales.map((l) => ({ ...l, producto: catalogo.find((p) => p.variante_id === l.producto.variante_id) ?? l.producto })));
 
     const guardada = await almacen.leer<string>("caja");
     const elegida =

@@ -19,12 +19,15 @@ const urls = {
 const salida = mkdtempSync(path.join(tmpdir(), "pos-e2e-"));
 const raiz = process.cwd();
 const env = { ...process.env, ...urls, SALIDA: path.join(salida, "caja.json"), RAIZ: raiz };
-const script = process.env.SCRIPT_NAVEGADOR ?? path.join(raiz, "tests/navegador/caja.mjs");
+// Sin argumento recorre la caja; con "casos", un día completo de una tienda de accesorios.
+const casos = process.argv[2] === "casos";
+const script = path.join(raiz, casos ? "tests/navegador/casos-reales.mjs" : "tests/navegador/caja.mjs");
+const preparar = casos ? "tests/navegador/preparar-accesorios.mts" : "tests/navegador/preparar.mts";
 
 const correr = (programa: string, argumentos: string[]) =>
   spawnSync(`${programa} ${argumentos.map((a) => `"${a}"`).join(" ")}`, { cwd: raiz, env, shell: true, stdio: "inherit" }).status ?? 1;
 
-let estado = correr("npx tsx", ["tests/navegador/preparar.mts"]);
+let estado = correr("npx tsx", [preparar]);
 if (!estado) estado = correr("node", [script, salida]);
 console.log(`Capturas en ${salida}`);
 

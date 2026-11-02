@@ -37,7 +37,7 @@
 **Decisiones del dueño**
 
 1. Confirmar con un contador los requisitos de facturación electrónica en Colombia. La etapa 3 se hizo genérica por decisión del dueño: el recibo no es factura electrónica, el IVA se redondea por línea y la numeración puede tener saltos. Son provisionales.
-2. Definir el modelo comercial.
+2. Definir el modelo comercial. Hay una propuesta sin aprobar en [PLAN_COMERCIAL.md](PLAN_COMERCIAL.md).
 
 **Límites de la etapa 3**
 
@@ -62,6 +62,11 @@
 - Doble factor y restablecimiento de contraseña para administradores de plataforma.
 - Pantalla para consultar la auditoría de plataforma.
 - Los puntos de "Pendiente antes de producción" en [SEGURIDAD.md](SEGURIDAD.md).
+
+**Lo que falta para una tienda real, según [CASOS_REALES.md](CASOS_REALES.md)**
+
+- Cuadre de Nequi y tarjeta en el cierre, y resumen de ventas del día.
+- Devoluciones con el dueño ausente, cambios de producto en un solo paso y venta de un producto "varios".
 
 ## Problemas conocidos
 

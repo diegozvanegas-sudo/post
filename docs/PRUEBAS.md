@@ -10,6 +10,7 @@ npm run typecheck
 npm run lint
 npm run build
 npm run test:navegador
+npm run test:casos
 ```
 
 `npm test` borra y vuelve a crear la base `pos_test`, y se niega a correr sobre otra base. No toca los datos de `pos`.
@@ -26,6 +27,7 @@ npm run test:navegador
 | Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, con los puntos de miles. Se cambió la comprobación que esperaba rechazar `1.500` en el formulario |
 | Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
 | Recorrido en Chrome real, sin ventana: caja | 55 de 55 comprobaciones superadas |
+| Día completo de una tienda de accesorios en Chrome real, sin ventana | 21 casos y 42 comprobaciones superadas, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
 | Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas |
 
 ## Pruebas automatizadas

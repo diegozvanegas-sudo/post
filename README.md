@@ -56,6 +56,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm run demo` | Crea los negocios y el administrador de prueba |
 | `npm test` | Ejecuta las pruebas, en una base aparte llamada `pos_test` |
 | `npm run test:navegador` | Recorre la caja en Chrome con una base temporal. Requiere `npm run build` |
+| `npm run test:casos` | Simula un día completo de una tienda de accesorios en Chrome. Requiere `npm run build` |
 | `npm run typecheck` / `npm run lint` | Revisan tipos y estilo del código |
 
 ## Documentación
@@ -64,6 +65,8 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 |---|---|
 | [docs/GUIA_DE_USO.md](docs/GUIA_DE_USO.md) | Cómo usar el sistema, por tarea |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Cómo está construido y cómo añadir módulos |
+| [docs/CASOS_REALES.md](docs/CASOS_REALES.md) | Paso a paso de un día real en una tienda de accesorios |
+| [docs/PLAN_COMERCIAL.md](docs/PLAN_COMERCIAL.md) | Propuesta de cómo venderlo y cómo funcionaría |
 | [docs/PILOTO.md](docs/PILOTO.md) | Cómo hacer el piloto de un día en una tienda |
 | [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) | Plan de publicación y respaldos |
 | [docs/PRUEBAS.md](docs/PRUEBAS.md) | Qué se prueba y últimos resultados |

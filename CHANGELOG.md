@@ -8,7 +8,12 @@
 - Existencias visibles en la caja.
 - **Reintentar** y **Reabrir** para las ventas que el servidor no aceptó.
 - Puntos de miles al escribir dinero en pantalla: precio, costo, caja, pagos y descuentos.
+- Casos reales de una tienda de accesorios con `npm run test:casos`, y propuesta de plan comercial.
 - Guía del piloto en `docs/PILOTO.md`, y plan de publicación y respaldos en `docs/DESPLIEGUE.md`.
+
+**Corregido en la preparación del piloto**
+
+- Si cambiaba un precio con una venta abierta, la caja se quedaba con el valor viejo y no se podía cobrar sin rehacerla.
 
 ## 2026-11-02 — Etapa 3: venta en mostrador y caja
 
