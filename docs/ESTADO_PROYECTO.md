@@ -72,4 +72,4 @@
 
 Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-02): 174 de 174 pruebas automatizadas, tipos y lint sin errores, compilación correcta y 54 de 54 comprobaciones de la caja en Chrome. Las etapas 1 y 2 no se repitieron después de la preparación del piloto, y el recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Última verificación (2026-11-02): 178 de 178 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 55 de 55 comprobaciones de la caja en Chrome y etapas 1 y 2 sin fallos. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.

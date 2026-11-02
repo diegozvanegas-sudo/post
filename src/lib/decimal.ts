@@ -53,6 +53,31 @@ export function campoCantidad(nombre: string) {
   });
 }
 
+/**
+ * Da formato a un campo de pesos mientras se escribe: "500000" se ve "500.000" y "1500,5" se ve "1.500,5".
+ * Aquí el punto es de miles, salvo si se escribe o se pega como decimal, como "1500.50".
+ * Una regla distinta a normalizarDecimal porque aquí no hay ambigüedad: la persona ve el resultado.
+ */
+export function formatearEntradaDinero(texto: string, previo = "") {
+  let limpio = texto.replace(/[^\d.,]/g, "");
+  const esBorrado = previo.startsWith(limpio) || limpio.length === previo.length - 1;
+  if (!esBorrado && !limpio.includes(",")) limpio = limpio.replace(/\.(\d{0,2})$/, ",$1");
+  const [entero, ...resto] = limpio.split(",");
+  const digitos = entero.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const grupos = digitos.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (!limpio.includes(",")) return grupos;
+  return `${grupos || "0"},${resto.join("").replace(/\D/g, "").slice(0, 2)}`;
+}
+
+/** Convierte lo que se ve en el campo al valor exacto que viaja al servidor: "1.500,50" pasa a "1500.50". */
+export function dineroDeTexto(texto: string) {
+  return texto.replace(/\./g, "").replace(",", ".").replace(/\.$/, "");
+}
+
+export function textoDeDinero(valor: string) {
+  return formatearEntradaDinero(valor.replace(".", ","));
+}
+
 function formatear(valor: string) {
   const negativo = valor.startsWith("-");
   const [entero, fraccion = ""] = valor.replace("-", "").split(".");

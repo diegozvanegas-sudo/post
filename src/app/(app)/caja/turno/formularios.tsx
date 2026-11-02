@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { CampoDinero } from "@/app/(app)/campo-dinero";
 import { Aviso } from "@/app/(app)/configuracion/aviso";
 import { abrirTurnoAccion, cerrarTurnoAccion, movimientoCajaAccion } from "@/app/acciones/caja";
 import { AlmacenLocal } from "@/lib/almacen-local";
@@ -12,7 +13,7 @@ export function FormularioAbrir({ cajaId, nombre }: { cajaId: string; nombre: st
       <input type="hidden" name="cajaId" value={cajaId} />
       <label className="block font-medium">
         Dinero inicial en {nombre}
-        <input name="base" required inputMode="decimal" defaultValue={estado.valores?.base} className="campo" />
+        <CampoDinero name="base" required defaultValue={estado.valores?.base} />
       </label>
       <Aviso estado={estado} />
       <button className="boton" disabled={enviando}>{enviando ? "Abriendo…" : `Abrir ${nombre}`}</button>
@@ -37,7 +38,7 @@ export function FormularioMovimiento({ turnoId, operacionId, nombre }: { turnoId
         </label>
         <label className="block font-medium">
           Valor
-          <input name="valor" required inputMode="decimal" defaultValue={v?.valor} className="campo" />
+          <CampoDinero name="valor" required defaultValue={v?.valor} />
         </label>
       </div>
       <label className="block font-medium">
@@ -68,7 +69,7 @@ export function FormularioCerrar(props: { turnoId: string; nombre: string; tenan
       <input type="hidden" name="turnoId" value={props.turnoId} />
       <label className="block font-medium">
         Dinero contado en {props.nombre}
-        <input name="contado" required inputMode="decimal" defaultValue={estado.valores?.contado} className="campo" />
+        <CampoDinero name="contado" required defaultValue={estado.valores?.contado} />
       </label>
       <label className="block font-medium">
         Notas (opcional)

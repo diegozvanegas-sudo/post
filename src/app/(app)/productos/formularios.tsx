@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoDinero } from "@/app/(app)/campo-dinero";
 import { useActionState } from "react";
 import {
   actualizarProductoAccion,
@@ -107,12 +108,12 @@ function CamposVariante({
       )}
       <label className="block font-medium">
         Precio con impuesto
-        <input name="precio" required inputMode="decimal" defaultValue={valores.precio} className="campo" />
+        <CampoDinero name="precio" required defaultValue={valores.precio} />
       </label>
       {verCostos && (
         <label className="block font-medium">
           Costo
-          <input name="costo" inputMode="decimal" defaultValue={valores.costo} className="campo" />
+          <CampoDinero name="costo" defaultValue={valores.costo} />
         </label>
       )}
       <label className="block font-medium">

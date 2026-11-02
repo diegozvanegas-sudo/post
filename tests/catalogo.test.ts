@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { decodificarTexto, leerCsv } from "@/lib/csv";
-import { formatearCantidad, formatearDinero, normalizarDecimal, valorEditable } from "@/lib/decimal";
+import { dineroDeTexto, formatearCantidad, formatearDinero, formatearEntradaDinero, normalizarDecimal, textoDeDinero, valorEditable } from "@/lib/decimal";
 import { conAdmin, cerrarPool, conTenant, obtenerPool } from "@/server/db/pool";
 import {
   actualizarVariante,
@@ -58,6 +58,40 @@ const existencia = async (e: Escenario, varianteId: string) => {
   const { filas } = await listarCatalogo(e.dueno, { busqueda: "" });
   return filas.find((f) => f.variante_id === varianteId)?.existencia;
 };
+
+describe("campos de pesos", () => {
+  it("agrega puntos de miles mientras se escribe", () => {
+    expect(formatearEntradaDinero("500000")).toBe("500.000");
+    expect(formatearEntradaDinero("1000000")).toBe("1.000.000");
+    expect(formatearEntradaDinero("999")).toBe("999");
+    expect(formatearEntradaDinero("")).toBe("");
+    expect(formatearEntradaDinero("1500,5")).toBe("1.500,5");
+    expect(formatearEntradaDinero("1500,567")).toBe("1.500,56");
+    expect(formatearEntradaDinero("$ 007abc")).toBe("7");
+  });
+
+  it("sigue bien al escribir y borrar sobre lo ya formateado", () => {
+    expect(formatearEntradaDinero("1.5006", "1.500")).toBe("15.006");
+    expect(formatearEntradaDinero("1.50", "1.500")).toBe("150");
+    expect(formatearEntradaDinero("1.5", "1.500")).toBe("15");
+    expect(formatearEntradaDinero("1.00", "1.500")).toBe("100");
+  });
+
+  it("un punto escrito como decimal no multiplica el valor", () => {
+    expect(formatearEntradaDinero("1500.50")).toBe("1.500,50");
+    expect(formatearEntradaDinero("1.500.", "1.500")).toBe("1.500,");
+    expect(formatearEntradaDinero("1.500")).toBe("1.500");
+  });
+
+  it("al servidor siempre viaja el valor exacto", () => {
+    expect(dineroDeTexto("500.000")).toBe("500000");
+    expect(dineroDeTexto("1.500,50")).toBe("1500.50");
+    expect(dineroDeTexto("12,")).toBe("12");
+    expect(dineroDeTexto("")).toBe("");
+    expect(textoDeDinero("1500.50")).toBe("1.500,50");
+    expect(normalizarDecimal(dineroDeTexto("1.000.000,25"), 2)).toBe("1000000.25");
+  });
+});
 
 describe("decimales exactos", () => {
   it("normaliza valores válidos sin pasar por punto flotante", () => {

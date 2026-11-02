@@ -18,14 +18,14 @@ npm run test:navegador
 
 | Verificación | Resultado |
 |---|---|
-| `npm test` | 174 de 174 superadas |
+| `npm test` | 178 de 178 superadas |
 | `npm run typecheck` | Sin errores |
 | `npm run lint` | Sin errores ni advertencias |
 | `npm run build` | Compila |
-| Recorrido en Chrome real, sin ventana: etapa 1 | Sin fallos tras la etapa 3; no repetido tras la preparación del piloto |
-| Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos tras la etapa 3; no repetido tras la preparación del piloto |
+| Recorrido en Chrome real, sin ventana: etapa 1 | Sin fallos, con los puntos de miles |
+| Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, con los puntos de miles. Se cambió la comprobación que esperaba rechazar `1.500` en el formulario |
 | Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
-| Recorrido en Chrome real, sin ventana: caja | 54 de 54 comprobaciones superadas |
+| Recorrido en Chrome real, sin ventana: caja | 55 de 55 comprobaciones superadas |
 | Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas |
 
 ## Pruebas automatizadas

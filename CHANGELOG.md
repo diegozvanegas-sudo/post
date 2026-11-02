@@ -7,6 +7,7 @@
 - Restablecer contraseñas desde **Usuarios**, y la del dueño desde `/plataforma`. Migración `0005_restablecer_contrasena.sql`: ejecuta `npm run db:migrar`.
 - Existencias visibles en la caja.
 - **Reintentar** y **Reabrir** para las ventas que el servidor no aceptó.
+- Puntos de miles al escribir dinero en pantalla: precio, costo, caja, pagos y descuentos.
 - Guía del piloto en `docs/PILOTO.md`, y plan de publicación y respaldos en `docs/DESPLIEGUE.md`.
 
 ## 2026-11-02 — Etapa 3: venta en mostrador y caja

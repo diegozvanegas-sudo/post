@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AlmacenLocal, type DatosCaja, type DatosRecibo, type ProductoCaja, type Rango, type VentaEnCola } from "@/lib/almacen-local";
 import { calcularVenta, MEDIOS_PAGO, NOMBRE_MEDIO, sumarCantidades, type MedioPago } from "@/lib/calculo-venta";
 import { esPositivo, formatearCantidad, formatearDinero, normalizarCantidad, normalizarDecimal, valorEditable } from "@/lib/decimal";
+import { CampoDinero } from "../campo-dinero";
 import { Recibo } from "./recibo";
 
 type Props = {
@@ -523,12 +524,10 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                       {puedeDescontar && (
                         <label className="w-28 font-medium">
                           Descuento
-                          <input
+                          <CampoDinero
                             aria-label={`Descuento de ${nombre}`}
-                            value={l.descuento}
-                            onChange={(e) => cambiarLinea(l.producto.variante_id, { descuento: e.target.value })}
-                            inputMode="decimal"
-                            className="campo"
+                            valor={l.descuento}
+                            alCambiar={(descuento) => cambiarLinea(l.producto.variante_id, { descuento })}
                           />
                         </label>
                       )}
@@ -570,12 +569,10 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                 </label>
                 <label className="block font-medium">
                   {p.medio === "efectivo" ? "Recibido" : "Valor"}
-                  <input
-                    value={p.valor}
+                  <CampoDinero
+                    valor={p.valor}
                     placeholder={i === 0 ? "Exacto" : ""}
-                    inputMode="decimal"
-                    className="campo"
-                    onChange={(e) => setPagos((a) => a.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))}
+                    alCambiar={(valor) => setPagos((a) => a.map((x, j) => (j === i ? { ...x, valor } : x)))}
                   />
                 </label>
               </div>

@@ -149,3 +149,9 @@
 - **Motivo:** una venta rechazada nunca se aplicó, así que registrarla de nuevo no la duplica, y el servidor exige el precio vigente cuando hay conexión.
 - **Alternativas evaluadas:** descartarla, que perdería el rastro de un dinero ya recibido.
 - **Consecuencias:** el total puede diferir de lo que el cliente pagó si el precio cambió. La original sigue guardada hasta que la nueva queda registrada. Reabrir no deja rastro en el servidor.
+
+## 2026-11-02 — Puntos de miles al escribir dinero en pantalla
+
+- **Motivo:** el dueño pidió ver los pesos como se usan en Colombia. `500000` es difícil de leer y de verificar al contar dinero.
+- **Alternativas evaluadas:** mostrar el valor con puntos solo debajo del campo, que obliga a mirar dos lugares.
+- **Consecuencias:** cambia en parte la decisión de rechazar `1.500`. En un campo de dinero, el punto es de miles y la persona ve el resultado mientras escribe. Un valor como `1500.50` se toma como decimal. El servidor recibe el valor exacto sin puntos y mantiene su regla, igual que los archivos CSV y las cantidades.
