@@ -18,6 +18,13 @@ export function normalizarDecimal(texto: string, decimales: number) {
   return fraccion ? `${sinCeros}.${fraccion}` : sinCeros;
 }
 
+/** En una cantidad, "1,250" solo puede ser un peso: la coma es decimal. "1.250" sigue siendo ambiguo. */
+export function normalizarCantidad(texto: string) {
+  const peso = /^(\d{1,11}),(\d{3})$/.exec(texto.trim());
+  if (peso) return `${peso[1].replace(/^0+(?=\d)/, "")}.${peso[2]}`;
+  return normalizarDecimal(texto, 3);
+}
+
 export function esPositivo(valor: string) {
   return /[1-9]/.test(valor);
 }
@@ -27,6 +34,17 @@ const AYUDA = "sin separador de miles, por ejemplo 1500 o 1500,50";
 export function campoDecimal(decimales: number, nombre: string) {
   return z.string(`Escribe ${nombre}`).transform((texto, ctx) => {
     const valor = normalizarDecimal(texto, decimales);
+    if (valor === null) {
+      ctx.addIssue({ code: "custom", message: `Escribe ${nombre} ${AYUDA}` });
+      return z.NEVER;
+    }
+    return valor;
+  });
+}
+
+export function campoCantidad(nombre: string) {
+  return z.string(`Escribe ${nombre}`).transform((texto, ctx) => {
+    const valor = normalizarCantidad(texto);
     if (valor === null) {
       ctx.addIssue({ code: "custom", message: `Escribe ${nombre} ${AYUDA}` });
       return z.NEVER;

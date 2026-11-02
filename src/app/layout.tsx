@@ -4,6 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "POS",
   description: "Punto de venta para pequeñas y medianas empresas",
+  manifest: "/manifest.webmanifest",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

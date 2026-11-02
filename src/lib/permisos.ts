@@ -17,7 +17,16 @@ export type Permiso =
   | "catalogo:editar"
   | "costos:ver"
   | "inventario:ver"
-  | "inventario:ajustar";
+  | "inventario:ajustar"
+  | "ventas:registrar"
+  | "ventas:ver"
+  | "ventas:descontar"
+  | "ventas:anular"
+  | "ventas:devolver"
+  | "ventas:revisar"
+  | "ventas:configurar"
+  | "caja:operar"
+  | "caja:ver_historial";
 
 const GESTION: readonly Permiso[] = [
   "marca:editar",
@@ -28,12 +37,21 @@ const GESTION: readonly Permiso[] = [
   "costos:ver",
   "inventario:ver",
   "inventario:ajustar",
+  "ventas:registrar",
+  "ventas:ver",
+  "ventas:descontar",
+  "ventas:anular",
+  "ventas:devolver",
+  "ventas:revisar",
+  "ventas:configurar",
+  "caja:operar",
+  "caja:ver_historial",
 ];
 
 const PERMISOS: Record<Rol, readonly Permiso[]> = {
   dueno: GESTION,
   administrador: GESTION,
-  cajero: ["catalogo:ver"],
+  cajero: ["catalogo:ver", "ventas:registrar", "ventas:ver", "caja:operar"],
   bodeguero: ["catalogo:ver", "inventario:ver", "inventario:ajustar"],
   vendedor: ["catalogo:ver"],
 };

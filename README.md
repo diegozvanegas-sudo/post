@@ -37,7 +37,9 @@ npm run dev
 
 Abre <http://localhost:3000>, escribe el código del negocio (por ejemplo `prueba-tienda`) y entra con los datos de `.demo-credenciales.txt`.
 
-Para crear y gestionar negocios, abre <http://localhost:3000/plataforma>.
+Para vender, entra a **Caja**. Para crear y gestionar negocios, abre <http://localhost:3000/plataforma>.
+
+La venta sin internet solo funciona con la versión compilada: `npm run build` y `npm start`. Ver la [guía de uso](docs/GUIA_DE_USO.md#vender-en-la-caja).
 
 Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://localhost:3100>.
 
@@ -53,6 +55,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm run negocio:crear -- ...` | Crea un negocio por terminal, como respaldo de `/plataforma` |
 | `npm run demo` | Crea los negocios y el administrador de prueba |
 | `npm test` | Ejecuta las pruebas, en una base aparte llamada `pos_test` |
+| `npm run test:navegador` | Recorre la caja en Chrome con una base temporal. Requiere `npm run build` |
 | `npm run typecheck` / `npm run lint` | Revisan tipos y estilo del código |
 
 ## Documentación

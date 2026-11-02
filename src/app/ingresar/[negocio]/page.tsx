@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LimpiarSinConexion } from "@/app/limpiar-sin-conexion";
 import { tokensDeMarca } from "@/lib/marca";
 import { buscarNegocioPublico } from "@/server/auth/sesiones";
 import { FormularioIngreso } from "./formulario";
@@ -21,6 +22,7 @@ export default async function IngresarNegocio({ params }: PageProps<"/ingresar/[
 
   return (
     <main data-tema={negocio.marca.tema} style={tokensDeMarca(negocio.marca)} className="lienzo flex items-center justify-center p-4">
+      <LimpiarSinConexion />
       <div className="w-full max-w-sm space-y-4">
         {negocio.marca.logoUrl && (
           // eslint-disable-next-line @next/next/no-img-element -- cada negocio usa su propio dominio de imágenes

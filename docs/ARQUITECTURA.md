@@ -19,12 +19,15 @@ scripts/                Comandos: migrar, crear negocio, demo
 src/lib/                Reglas puras, sin base de datos: marca, permisos, funciones, decimales, CSV
 src/server/db/          Conexión, conTenant, conAdmin, migrador
 src/server/auth/        Contraseñas, sesiones y contexto de la petición
-src/server/negocio/     Servicios de cada negocio: marca, usuarios, estructura, catálogo, inventario, importación
+src/server/negocio/     Servicios de cada negocio: marca, usuarios, estructura, catálogo, inventario, importación, caja, ventas
 src/server/plataforma/  Administración de plataforma: sesiones, contexto y gestión de negocios
 src/server/auditoria.ts Registro de auditoría
 src/app/                Pantallas: ingresar, cambiar-contrasena, plataforma y, dentro de (app), las de cada negocio
 src/app/acciones/       Server Actions: conectan los formularios con los servicios
+src/app/api/caja/        Rutas JSON para la cola sin conexión: datos, rango y ventas
+public/sw.js            Service worker: abre /caja sin conexión
 tests/                  Pruebas contra la base pos_test
+tests/navegador/        Recorrido de la caja en Chrome, con la base temporal pos_e2e
 ```
 
 ## Flujo de una petición
@@ -77,6 +80,19 @@ tenants ─┬─ usuarios ── sesiones
                                       └─ también referencia bodegas y usuarios
 ```
 
+Etapa 3:
+
+```text
+cajas ─┬─ rangos_consecutivos
+       └─ turnos_caja ─┬─ movimientos_caja
+                       └─ ventas ─┬─ venta_lineas ── devolucion_lineas
+                                  ├─ pagos_venta        │
+                                  ├─ revisiones_venta   │
+                                  └─ devoluciones ──────┘
+```
+
+`ventas`, `venta_lineas`, `pagos_venta`, `devoluciones` y `devolucion_lineas` solo admiten agregar y consultar para `pos_app`: el permiso lo impone la base. El estado de una venta se deriva de sus devoluciones. En un turno solo se actualizan las columnas del cierre, y en una revisión, su marca.
+
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).
 
 Las llaves foráneas incluyen `tenant_id`, de modo que un registro no puede apuntar a otro de un negocio distinto.
@@ -84,7 +100,8 @@ Las llaves foráneas incluyen `tenant_id`, de modo que un registro no puede apun
 ## Dinero y cantidades
 
 - Los valores viajan como texto y se guardan como `numeric`. Nunca se convierten a `number` de JavaScript.
-- Todo cálculo se hace en PostgreSQL. `pg` devuelve `numeric` como texto, y [src/lib/decimal.ts](../src/lib/decimal.ts) valida y da formato sin operar.
+- `pg` devuelve `numeric` como texto, y [src/lib/decimal.ts](../src/lib/decimal.ts) valida y da formato sin operar.
+- Los totales de venta y devolución se calculan solo en [src/lib/calculo-venta.ts](../src/lib/calculo-venta.ts), con enteros `BigInt`. Corre en el navegador, para el recibo sin conexión, y en el servidor, que recalcula y nunca confía en un total enviado. Los acumulados, como el efectivo esperado, se calculan en PostgreSQL.
 - `normalizarDecimal` rechaza valores ambiguos como `1.500`.
 - El precio de la variante incluye impuesto.
 
@@ -93,7 +110,26 @@ Las llaves foráneas incluyen `tenant_id`, de modo que un registro no puede apun
 - Lo que se vende y se cuenta es la variante; todo producto tiene al menos una.
 - La existencia nunca se guarda: es la suma de los movimientos. Una corrección es otro movimiento.
 - `insertarMovimiento` bloquea la fila de la variante (`for update`), de modo que las salidas simultáneas se atienden una a la vez y no dejan existencias negativas.
-- `operacion_id` es único por negocio. Un reintento con el mismo identificador no se aplica dos veces. La pantalla genera uno por formulario, y lo renueva tras cada ajuste exitoso. La etapa 3 usará el mismo mecanismo para la venta sin internet.
+- `operacion_id` es único por negocio. Un reintento con el mismo identificador no se aplica dos veces. La pantalla genera uno por formulario, y lo renueva tras cada ajuste exitoso. 
+## Venta y venta sin internet
+
+1. El navegador genera el identificador de la venta y toma un número de su rango, en la misma escritura de IndexedDB con que guarda la venta. Hay una base local por negocio y usuario.
+2. Con conexión la envía como `en_linea` y espera hasta 8 segundos. Si se rechaza, la quita de la cola y el cajero corrige, porque aún no entregó recibo.
+3. Si no hay respuesta, el recibo sale igual y la venta queda en la cola como `sin_conexion`. Se reintenta al volver la conexión y cada 30 segundos.
+4. `registrarVenta` aplica cada identificador una sola vez, con llave `(tenant_id, id)`. Una repetida responde con el número ya asignado.
+
+| Situación | `en_linea` | `sin_conexion` |
+|---|---|---|
+| Precio o impuesto cambió, producto inactivo, caja cerrada, descuento sin motivo | Rechaza | Acepta y marca para revisión |
+| Descuento sin permiso | Rechaza | Acepta y marca para revisión |
+| Faltan existencias | Según `vender_sin_existencias` | Acepta y marca para revisión |
+| Pago insuficiente, cambio sin efectivo, caja, turno o producto de otro negocio | Rechaza | Rechaza y queda visible en el equipo |
+
+**Numeración.** Cada dispositivo pide bloques de 200 números por caja, y el contador nunca retrocede. Un número ajeno al rango o ya usado se reemplaza y queda para revisión. Sin rango, el recibo dice "Número pendiente" y el servidor lo asigna al sincronizar. Puede haber saltos.
+
+**Concurrencia.** Una venta bloquea sus variantes en orden, y luego la caja si necesita número. Una devolución sigue ese mismo orden. Vender toma el turno `for share` y cerrar `for update`, de modo que un cierre espera a las ventas en curso. Como las ventas no admiten bloqueos de fila, las devoluciones de una misma venta se turnan con un bloqueo consultivo.
+
+**Service worker.** Guarda solo la página `/caja` y los archivos de `/_next/static`. Nunca guarda `/api`. Las ventas y el catálogo sin costos viven en IndexedDB. La copia de la página se borra al llegar a las pantallas de entrada. Solo se registra en producción.
 
 ## Marca por negocio
 

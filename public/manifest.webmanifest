@@ -1,0 +1,12 @@
+{
+  "name": "POS",
+  "short_name": "POS",
+  "description": "Punto de venta para pequeñas y medianas empresas",
+  "start_url": "/caja",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1d4ed8",
+  "lang": "es",
+  "icons": [{ "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

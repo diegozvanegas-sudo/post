@@ -1,0 +1,264 @@
+import { z } from "zod";
+import { campoDecimal, esPositivo } from "@/lib/decimal";
+import type { Actor } from "@/server/auth/sesiones";
+import { registrarAuditoria } from "@/server/auditoria";
+import { conTenant, type Tx } from "@/server/db/pool";
+import { ErrorNegocio } from "@/server/errores";
+import { exigir } from "./catalogo";
+
+const TAMANO_RANGO = 200;
+
+function validar<T>(schema: z.ZodType<T>, entrada: unknown) {
+  const resultado = schema.safeParse(entrada);
+  if (!resultado.success) throw new ErrorNegocio(resultado.error.issues[0].message);
+  return resultado.data;
+}
+
+const notas = z.string().trim().max(300).default("").transform((v) => v || null);
+
+/** Lo que la pantalla de caja guarda en el dispositivo para seguir vendiendo sin conexión. Nunca incluye costos. */
+export async function obtenerDatosCaja(actor: Actor) {
+  exigir(actor, "ventas:registrar");
+  return conTenant(actor.tenantId, async (tx) => {
+    const cajas = await tx.query<{ id: string; nombre: string; serie: string; turno_id: string | null }>(
+      `select c.id, c.nombre, c.serie, t.id as turno_id
+       from cajas c left join turnos_caja t on t.caja_id = c.id and t.cerrado_en is null
+       where c.activo order by c.creado_en`,
+    );
+    const catalogo = await tx.query<{
+      variante_id: string;
+      producto: string;
+      variante: string;
+      sku: string | null;
+      codigo_barras: string | null;
+      precio: string;
+      tasa: string;
+      unidad: string;
+    }>(
+      `select v.id as variante_id, p.nombre as producto, v.nombre as variante, v.sku, v.codigo_barras,
+              v.precio, i.tasa, p.unidad
+       from variantes v
+       join productos p on p.id = v.producto_id
+       join impuestos i on i.id = p.impuesto_id
+       where v.activo and p.activo
+       order by p.nombre, v.nombre`,
+    );
+    return { cajas: cajas.rows, catalogo: catalogo.rows };
+  });
+}
+
+/** Reserva un bloque de números para un dispositivo. El contador avanza y nunca retrocede. */
+export async function pedirRango(actor: Actor, entrada: unknown) {
+  exigir(actor, "ventas:registrar");
+  const datos = validar(z.object({ cajaId: z.uuid("Caja no encontrada."), dispositivoId: z.uuid("Dispositivo no válido.") }), entrada);
+  return conTenant(actor.tenantId, async (tx) => {
+    const { rows } = await tx.query<{ serie: string; desde: string; hasta: string }>(
+      `update cajas set siguiente_numero = siguiente_numero + $2
+       where id = $1 and activo
+       returning serie, siguiente_numero - $2 as desde, siguiente_numero - 1 as hasta`,
+      [datos.cajaId, TAMANO_RANGO],
+    );
+    if (!rows[0]) throw new ErrorNegocio("Caja no encontrada.");
+    await tx.query(
+      "insert into rangos_consecutivos (tenant_id, caja_id, dispositivo_id, desde, hasta) values ($1, $2, $3, $4, $5)",
+      [actor.tenantId, datos.cajaId, datos.dispositivoId, rows[0].desde, rows[0].hasta],
+    );
+    return { cajaId: datos.cajaId, serie: rows[0].serie, siguiente: Number(rows[0].desde), hasta: Number(rows[0].hasta) };
+  });
+}
+
+export async function abrirTurno(actor: Actor, entrada: unknown) {
+  exigir(actor, "caja:operar");
+  const datos = validar(z.object({ cajaId: z.uuid("Elige una caja"), base: campoDecimal(2, "el dinero inicial") }), entrada);
+  try {
+    return await conTenant(actor.tenantId, async (tx) => {
+      const caja = await tx.query("select 1 from cajas where id = $1 and activo", [datos.cajaId]);
+      if (!caja.rowCount) throw new ErrorNegocio("Caja no encontrada.");
+      const { rows } = await tx.query<{ id: string }>(
+        "insert into turnos_caja (tenant_id, caja_id, base, abierto_por) values ($1, $2, $3, $4) returning id",
+        [actor.tenantId, datos.cajaId, datos.base, actor.usuario.id],
+      );
+      await registrarAuditoria(tx, {
+        tenantId: actor.tenantId,
+        usuarioId: actor.usuario.id,
+        accion: "caja.abierta",
+        entidad: "turno",
+        entidadId: rows[0].id,
+        detalle: { base: datos.base },
+      });
+      return rows[0].id;
+    });
+  } catch (error) {
+    if ((error as { constraint?: string }).constraint === "turnos_uno_abierto") throw new ErrorNegocio("Esa caja ya está abierta.");
+    throw error;
+  }
+}
+
+/** Reintentar el mismo identificador no repite el movimiento. */
+export async function registrarMovimientoCaja(actor: Actor, entrada: unknown) {
+  exigir(actor, "caja:operar");
+  const datos = validar(
+    z.object({
+      operacionId: z.uuid("Vuelve a abrir el formulario e inténtalo de nuevo."),
+      turnoId: z.uuid("Turno no encontrado."),
+      tipo: z.enum(["ingreso", "retiro"], "Elige si es ingreso o retiro"),
+      valor: campoDecimal(2, "el valor"),
+      motivo: z.string("Escribe el motivo").trim().min(3, "Escribe el motivo").max(300),
+    }),
+    entrada,
+  );
+  if (!esPositivo(datos.valor)) throw new ErrorNegocio("El valor debe ser mayor que cero.");
+  return conTenant(actor.tenantId, async (tx) => {
+    const turno = await tx.query("select 1 from turnos_caja where id = $1 and cerrado_en is null for share", [datos.turnoId]);
+    if (!turno.rowCount) throw new ErrorNegocio("Esa caja ya está cerrada.");
+    const { rowCount } = await tx.query(
+      `insert into movimientos_caja (id, tenant_id, turno_id, tipo, valor, motivo, usuario_id)
+       values ($1, $2, $3, $4, $5, $6, $7) on conflict (tenant_id, id) do nothing`,
+      [datos.operacionId, actor.tenantId, datos.turnoId, datos.tipo, datos.valor, datos.motivo, actor.usuario.id],
+    );
+    if (rowCount) {
+      await registrarAuditoria(tx, {
+        tenantId: actor.tenantId,
+        usuarioId: actor.usuario.id,
+        accion: `caja.${datos.tipo}`,
+        entidad: "turno",
+        entidadId: datos.turnoId,
+        detalle: { valor: datos.valor, motivo: datos.motivo },
+      });
+    }
+    return Boolean(rowCount);
+  });
+}
+
+/** Explica el efectivo esperado, y el neto de cada medio de pago. */
+export async function resumirTurno(tx: Tx, turnoId: string) {
+  const { rows } = await tx.query<{
+    base: string;
+    ventas: string;
+    ventas_valor: string;
+    efectivo: string;
+    cambios: string;
+    ingresos: string;
+    retiros: string;
+    reembolsos_efectivo: string;
+    esperado: string;
+  }>(
+    `with v as (
+       select count(*) as ventas, coalesce(sum(total), 0) as valor, coalesce(sum(cambio), 0) as cambios
+       from ventas where turno_id = $1
+     ), r as (
+       select
+         (select coalesce(sum(p.valor), 0) from pagos_venta p join ventas x on x.id = p.venta_id
+          where x.turno_id = $1 and p.medio = 'efectivo') as efectivo,
+         (select coalesce(sum(valor) filter (where tipo = 'ingreso'), 0) from movimientos_caja where turno_id = $1) as ingresos,
+         (select coalesce(sum(valor) filter (where tipo = 'retiro'), 0) from movimientos_caja where turno_id = $1) as retiros,
+         (select coalesce(sum(total), 0) from devoluciones where turno_id = $1 and medio_reembolso = 'efectivo') as reembolsos
+     )
+     select t.base, v.ventas, v.valor as ventas_valor, r.efectivo, v.cambios, r.ingresos, r.retiros,
+            r.reembolsos as reembolsos_efectivo,
+            t.base + r.efectivo - v.cambios + r.ingresos - r.retiros - r.reembolsos as esperado
+     from turnos_caja t, v, r where t.id = $1`,
+    [turnoId],
+  );
+  if (!rows[0]) throw new ErrorNegocio("Turno no encontrado.");
+  const medios = await tx.query<{ medio: string; valor: string }>(
+    `select medio, sum(valor) as valor from (
+       select p.medio, p.valor
+       from pagos_venta p join ventas x on x.id = p.venta_id where x.turno_id = $1
+       union all
+       select 'efectivo', -cambio from ventas where turno_id = $1 and cambio > 0
+       union all
+       select medio_reembolso, -total from devoluciones where turno_id = $1
+     ) m group by medio order by medio`,
+    [turnoId],
+  );
+  return { ...rows[0], medios: medios.rows };
+}
+
+/** Compara lo contado con lo esperado y registra la diferencia. Repetir un cierre devuelve el resultado que ya quedó. */
+export async function cerrarTurno(actor: Actor, entrada: unknown) {
+  exigir(actor, "caja:operar");
+  const datos = validar(
+    z.object({ turnoId: z.uuid("Turno no encontrado."), contado: campoDecimal(2, "el dinero contado"), notas }),
+    entrada,
+  );
+  return conTenant(actor.tenantId, async (tx) => {
+    const { rows } = await tx.query<{ esperado: string | null; contado: string | null; diferencia: string | null }>(
+      "select esperado, contado, diferencia from turnos_caja where id = $1 for update",
+      [datos.turnoId],
+    );
+    if (!rows[0]) throw new ErrorNegocio("Turno no encontrado.");
+    if (rows[0].contado !== null) return { esperado: rows[0].esperado!, contado: rows[0].contado, diferencia: rows[0].diferencia! };
+
+    const { esperado } = await resumirTurno(tx, datos.turnoId);
+    const cierre = await tx.query<{ esperado: string; contado: string; diferencia: string }>(
+      `update turnos_caja
+       set cerrado_por = $2, cerrado_en = now(), esperado = $3, contado = $4, diferencia = $4::numeric - $3::numeric, notas_cierre = $5
+       where id = $1 returning esperado, contado, diferencia`,
+      [datos.turnoId, actor.usuario.id, esperado, datos.contado, datos.notas],
+    );
+    await registrarAuditoria(tx, {
+      tenantId: actor.tenantId,
+      usuarioId: actor.usuario.id,
+      accion: "caja.cerrada",
+      entidad: "turno",
+      entidadId: datos.turnoId,
+      detalle: cierre.rows[0],
+    });
+    return cierre.rows[0];
+  });
+}
+
+/** Los turnos abiertos no incluyen el valor esperado: quien cierra cuenta el dinero sin conocerlo antes. */
+export async function listarCajas(actor: Actor) {
+  exigir(actor, "caja:operar");
+  const { rows } = await conTenant(actor.tenantId, (tx) =>
+    tx.query<{ id: string; nombre: string; serie: string; turno_id: string | null; abierto_en: Date | null; abierto_por: string | null }>(
+      `select c.id, c.nombre, c.serie, t.id as turno_id, t.abierto_en, u.nombre as abierto_por
+       from cajas c
+       left join turnos_caja t on t.caja_id = c.id and t.cerrado_en is null
+       left join usuarios u on u.id = t.abierto_por
+       where c.activo order by c.creado_en`,
+    ),
+  );
+  return rows;
+}
+
+/** Solo de un turno ya cerrado: antes de contar, el valor esperado no se muestra. */
+export async function obtenerCierre(actor: Actor, turnoId: string) {
+  exigir(actor, "caja:operar");
+  if (!z.uuid().safeParse(turnoId).success) return null;
+  const { rows } = await conTenant(actor.tenantId, (tx) =>
+    tx.query<{ caja: string; esperado: string; contado: string; diferencia: string }>(
+      `select c.nombre as caja, t.esperado, t.contado, t.diferencia
+       from turnos_caja t join cajas c on c.id = t.caja_id
+       where t.id = $1 and t.cerrado_en is not null`,
+      [turnoId],
+    ),
+  );
+  return rows[0] ?? null;
+}
+
+export async function listarTurnos(actor: Actor) {
+  exigir(actor, "caja:ver_historial");
+  const { rows } = await conTenant(actor.tenantId, (tx) =>
+    tx.query<{
+      id: string;
+      caja: string;
+      abierto_en: Date;
+      cerrado_en: Date;
+      cerrado_por: string;
+      esperado: string;
+      contado: string;
+      diferencia: string;
+    }>(
+      `select t.id, c.nombre as caja, t.abierto_en, t.cerrado_en, u.nombre as cerrado_por, t.esperado, t.contado, t.diferencia
+       from turnos_caja t
+       join cajas c on c.id = t.caja_id
+       join usuarios u on u.id = t.cerrado_por
+       where t.cerrado_en is not null
+       order by t.cerrado_en desc limit 30`,
+    ),
+  );
+  return rows;
+}

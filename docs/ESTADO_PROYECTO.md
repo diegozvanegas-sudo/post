@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-**Actualizado:** 2026-11-01
+**Actualizado:** 2026-11-02
 
-**Etapa actual:** 2 terminada. La etapa 3 no ha empezado y requiere aprobación.
+**Etapa actual:** 3 construida y probada, sin commit. Falta el criterio de cierre: que una tienda piloto opere un día completo y su caja cuadre.
 
 ## Qué funciona (verificado, ver [PRUEBAS.md](PRUEBAS.md))
 
@@ -19,6 +19,11 @@
 - Costos visibles solo para dueño y administrador.
 - Administración de plataforma en `/plataforma`: crear, buscar, activar y desactivar negocios.
 - Cambio obligatorio de la contraseña temporal del dueño.
+- Caja en `/caja`: lector de códigos, varios medios de pago, cambio, descuentos con motivo y recibo imprimible.
+- Venta sin internet: cola local, recibo con rangos de numeración por dispositivo y sincronización sin duplicados.
+- Turnos en `/caja/turno`: apertura, retiros, ingresos y cierre a ciegas con diferencia.
+- Ventas en `/ventas`: consulta, anulación, devolución parcial y revisión de ventas marcadas.
+- Configuración de vender sin existencias en `/configuracion/ventas`.
 
 ## Entorno
 
@@ -30,15 +35,28 @@
 
 **Decisiones del dueño**
 
-1. Confirmar con un contador los requisitos de facturación electrónica en Colombia, antes de la etapa 3.
+1. Confirmar con un contador los requisitos de facturación electrónica en Colombia. La etapa 3 se hizo genérica por decisión del dueño: el recibo no es factura electrónica, el IVA se redondea por línea y la numeración puede tener saltos. Son provisionales.
 2. Definir el modelo comercial.
+
+**Límites de la etapa 3**
+
+- Abrir y cerrar caja requiere conexión.
+- Las ventas pendientes de un usuario solo suben cuando ese usuario vuelve a entrar en ese dispositivo.
+- Sin conexión, quien ya tenía la caja guardada puede seguir usándola aunque su sesión venza, hasta que vuelva la conexión.
+- Las existencias no se muestran en la caja.
+- Una venta rechazada por el servidor queda visible en el dispositivo, sin pantalla para resolverla.
+- Un número de recibo se pierde si la venta en línea se rechaza.
+- El service worker solo se activa en producción (`npm run build` y `npm start`), no con `npm run dev`.
+- Sin pruebas con lector de códigos ni impresora físicos. La impresión se revisó en el modo de impresión de Chrome y en PDF de 80 mm.
+- Los ajustes de inventario y la importación siguen sin aceptar pesos como `1,250`.
+- Las acciones de caja no verifican la función `venta_mostrador`, solo las pantallas y las rutas `/api/caja`. No es un riesgo entre negocios, porque los datos siguen aislados.
 
 **Deuda conocida**
 
 - Cambiar roles y restablecer contraseñas.
 - Pantallas para crear sucursales, bodegas y cajas, ajustar funciones y consultar la auditoría.
 - Subdominios por negocio y carga de logos.
-- Pruebas de interfaz automatizadas en el repositorio. Es la prioridad, porque ya detectaron un error grave.
+- Pruebas de interfaz automatizadas en el repositorio: la de la caja ya está. Faltan las de las etapas 1 y 2 y plataforma.
 - Traslados entre bodegas y actualización de productos por importación.
 - Fotos de productos.
 - Doble factor y restablecimiento de contraseña para administradores de plataforma.
@@ -47,8 +65,11 @@
 
 ## Problemas conocidos
 
+- En este equipo, `npm install` sobre un lockfile existente borra del `package-lock.json` los componentes nativos opcionales (error npm/cli#4828), y `npm test` deja de funcionar. Después de agregar una dependencia, revisa que el diff del lockfile solo tenga lo nuevo. Para instalar, usa `npm ci`.
 - `npm audit` reporta avisos de severidad moderada solo en dependencias de desarrollo; las de producción tienen 0.
 
 ## Próximo paso
 
-Etapa 3: venta en mostrador y caja, con venta sin internet. Antes conviene confirmar con un contador los requisitos de facturación electrónica, porque afectan el recibo y los consecutivos.
+Hacer el piloto de un día en una tienda real, y confirmar con un contador las reglas provisionales.
+
+Última verificación (2026-11-02): 167 de 167 superadas, tipos y lint sin errores, compilación correcta, 42 de 42 comprobaciones de la caja en Chrome y etapas 1 y 2 sin fallos. El recorrido de plataforma no se repitió. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.

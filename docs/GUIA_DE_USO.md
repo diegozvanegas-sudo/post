@@ -85,12 +85,13 @@ Un mismo correo puede usarse en negocios distintos, pero no dos veces en el mism
 
 ### Qué puede hacer cada rol
 
-| Rol | Marca y usuarios | Ver productos y precios | Editar catálogo | Ver costos | Ver y ajustar inventario |
-|---|---|---|---|---|---|
-| Dueño | Sí | Sí | Sí | Sí | Sí |
-| Administrador | Sí | Sí | Sí | Sí | Sí |
-| Bodeguero | No | Sí | No | No | Sí |
-| Cajero, Vendedor | No | Sí | No | No | No |
+| Rol | Marca y usuarios | Ver productos y precios | Editar catálogo | Ver costos | Ver y ajustar inventario | Vender y operar la caja | Descontar, anular y devolver |
+|---|---|---|---|---|---|---|---|
+| Dueño | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
+| Administrador | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
+| Cajero | No | Sí | No | No | No | Sí | No |
+| Bodeguero | No | Sí | No | No | Sí | No | No |
+| Vendedor | No | Sí | No | No | No | No | No |
 
 El dueño puede gestionar a todos los usuarios, menos su propia cuenta. El administrador solo a cajeros, bodegueros y vendedores.
 
@@ -98,7 +99,7 @@ El dueño puede gestionar a todos los usuarios, menos su propia cuenta. El admin
 
 Escribe los valores **sin separador de miles**: `1500`, `1500,50` o `1500.50`.
 
-Un valor como `1.500` se rechaza, porque podría significar mil quinientos o uno y medio. Las cantidades admiten hasta 3 decimales cuando la parte entera es cero, como `0,250`; para otros valores usa hasta 2, como `12,5`.
+Un valor como `1.500` se rechaza, porque podría significar mil quinientos o uno y medio. Las cantidades admiten hasta 3 decimales cuando la parte entera es cero, como `0,250`; para otros valores usa hasta 2, como `12,5`. En la caja y en las devoluciones también puedes escribir un peso con coma y 3 decimales, como `1,250`; en los ajustes de inventario todavía no.
 
 ## Crear y editar productos
 
@@ -159,9 +160,75 @@ Máximo 5.000 filas y 1 MB. **Se guarda todo o nada:** con una sola fila incorre
 
 Una salida mayor que la existencia de esa bodega se rechaza.
 
+## Vender en la caja
+
+Disponible en los negocios con la función de venta en mostrador, como el perfil Tienda. Pueden vender el dueño, el administrador y el cajero.
+
+### Abrir la caja
+
+1. Entra a **Caja** y luego a **Abrir o cerrar caja**.
+2. Escribe el dinero inicial y pulsa **Abrir**.
+
+Abrir la caja requiere conexión. Ábrela antes de empezar, aunque el internet sea inestable.
+
+### Registrar una venta
+
+1. Escanea el código de barras, o escribe el nombre o el SKU. Escanear otra vez el mismo producto suma uno a la cantidad.
+2. Ajusta la cantidad si hace falta. Un peso se escribe con coma, como `1,250`.
+3. Elige el medio de pago. Si dejas el valor vacío, se entiende que paga exacto. En efectivo, escribe lo recibido y verás el cambio.
+4. Si paga con dos medios, usa **Agregar otro medio**. Solo el efectivo puede dar cambio.
+5. Pulsa **Cobrar**. Aparece el recibo, que puedes imprimir.
+
+Los descuentos son solo para dueño y administrador, se escriben por producto como valor en pesos y piden un motivo.
+
+### Vender sin internet
+
+La franja superior siempre muestra si hay conexión y cuántas ventas faltan por subir.
+
+- **Prepara cada equipo con internet:** debe haber abierto `/caja` al menos una vez, con la caja ya abierta.
+- **Sin conexión:** se puede vender, recibir el dinero y entregar el recibo. Las ventas se guardan en el equipo y sobreviven a cerrar el navegador o apagarlo.
+- **Al volver la conexión:** suben solas, en orden y sin duplicarse.
+- **Con otro cajero:** las ventas pendientes solo suben cuando vuelve a entrar quien las hizo, en ese mismo equipo. **No borres los datos del navegador** con ventas pendientes: se perderían.
+- **Sin conexión no se puede:** abrir ni cerrar la caja, ver ventas, anular, devolver ni cambiar precios.
+
+Una venta hecha sin conexión siempre se acepta, porque ya se cobró. Si algo no cuadra, como un precio que cambió o falta de existencias, queda **Por revisar**.
+
+### Retiros e ingresos de efectivo
+
+En **Abrir o cerrar caja** registra el dinero que sacas o metes durante el turno, con su motivo. Entra en la cuenta del cierre.
+
+### Cerrar la caja
+
+1. Espera a que la franja diga **Todo sincronizado**. Con ventas por subir, este equipo no deja cerrar.
+2. Cuenta el efectivo y escríbelo en **Dinero contado**. El valor esperado no se muestra antes, para que el conteo sea honesto.
+3. Pulsa **Cerrar**. Verás lo esperado, lo contado y la diferencia.
+
+Esperado = dinero inicial + efectivo recibido − cambio + ingresos − retiros − efectivo devuelto. El dueño y el administrador ven los últimos cierres en esa misma pantalla.
+
+### Consultar, anular y devolver
+
+En **Ventas** puedes buscar por número de recibo, filtrar las que están por revisar y abrir el detalle para reimprimir. Quien vende ve todas las ventas, sin costos. Solo dueño y administrador pueden:
+
+- **Anular:** devuelve todo lo que falte y regresa los productos al inventario.
+- **Devolver:** por cantidades, y eliges si los productos vuelven al inventario.
+- **Marcar como revisada** una venta señalada.
+
+La venta original nunca cambia. Se crea un documento nuevo con motivo, usuario y fecha. El dinero sale del turno abierto de la caja de esa venta, así que debe estar abierta.
+
+### Vender sin existencias
+
+En **Ventas → Configurar ventas** decides si se permite. Viene activado para que la caja no se detenga: la venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión.
+
+### Lo provisional
+
+El recibo **no es una factura electrónica** y la numeración puede tener saltos. El IVA se separa y se redondea por línea. Estas reglas están por confirmar con un contador.
+
+### Usar la caja sin internet en tu computador
+
+El modo sin conexión solo funciona con la versión compilada (`npm run build` y `npm start`), no con `npm run dev`.
+
 ## Lo que aún no se puede hacer
 
-- Registrar ventas o manejar la caja (etapa 3).
 - Registrar compras a proveedores (etapa 4). Por ahora, una compra se registra como ajuste de entrada.
 - Trasladar existencias entre bodegas.
 - Actualizar productos existentes por importación, o subir fotos de productos.
@@ -172,4 +239,6 @@ Una salida mayor que la existencia de esa bodega se rechaza.
 - Activar o desactivar funciones de un negocio desde una pantalla.
 - Consultar la auditoría desde una pantalla. Ya se registra en la base de datos.
 - Entrar por subdominio o dominio propio. Hoy se entra con el código del negocio.
-- Instalar la aplicación como PWA o usarla sin internet (etapa 3).
+- Abrir o cerrar la caja sin conexión, o ver las existencias desde la caja.
+- Resolver desde una pantalla una venta que el servidor rechazó al sincronizar. Queda guardada y visible en ese equipo.
+- Emitir factura electrónica.

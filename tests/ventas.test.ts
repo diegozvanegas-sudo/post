@@ -1,0 +1,462 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { calcularDevolucionLinea, calcularLinea, calcularVenta, mismoDinero, sumarCantidades, sumarDinero } from "@/lib/calculo-venta";
+import { normalizarCantidad } from "@/lib/decimal";
+import { cerrarPool, conTenant } from "@/server/db/pool";
+import {
+  abrirTurno,
+  cerrarTurno,
+  obtenerDatosCaja,
+  pedirRango,
+  registrarMovimientoCaja,
+  resumirTurno,
+} from "@/server/negocio/caja";
+import { actualizarVariante, crearProducto, listarCatalogo, listarImpuestos } from "@/server/negocio/catalogo";
+import { registrarAjuste } from "@/server/negocio/inventario";
+import { obtenerEstructura } from "@/server/negocio/estructura";
+import {
+  anularVenta,
+  devolverVenta,
+  guardarConfiguracionVentas,
+  listarVentas,
+  marcarRevisada,
+  obtenerVenta,
+  registrarVenta,
+} from "@/server/negocio/ventas";
+import { actorDe, negocioDePrueba } from "./ayudas";
+
+afterAll(cerrarPool);
+
+async function escenario(existencias = "10") {
+  const n = await negocioDePrueba();
+  const dueno = actorDe(n.tenantId, n.duenoId, "dueno");
+  const cajero = actorDe(n.tenantId, n.duenoId, "cajero");
+  const impuestos = await listarImpuestos(dueno);
+  const iva19 = impuestos.find((i) => i.nombre === "IVA 19%")!;
+  const { bodegas, cajas } = await obtenerEstructura({ tenantId: n.tenantId });
+  const creado = await crearProducto(dueno, {
+    nombre: "Galletas",
+    categoriaId: "",
+    impuestoId: iva19.id,
+    unidad: "unidad",
+    controlaInventario: "on",
+    nombreVariante: "",
+    sku: "",
+    codigoBarras: "",
+    precio: "1190",
+    costo: "700",
+    stockMinimo: "",
+  });
+  const varianteId = creado!.varianteId;
+  await registrarAjuste(dueno, {
+    operacionId: randomUUID(),
+    bodegaId: bodegas[0].id,
+    varianteId,
+    direccion: "entrada",
+    cantidad: existencias,
+    motivo: "Inicial",
+  });
+  const cajaId = cajas[0].id;
+  const turnoId = await abrirTurno(cajero, { cajaId, base: "50000" });
+  const dispositivoId = randomUUID();
+  const rango = await pedirRango(cajero, { cajaId, dispositivoId });
+  let siguiente = rango.siguiente;
+  const venta = (cambios: Record<string, unknown> = {}) => ({
+    id: randomUUID(),
+    dispositivoId,
+    cajaId,
+    turnoId,
+    numero: siguiente++,
+    origen: "en_linea",
+    vendidaEn: new Date().toISOString(),
+    motivoDescuento: "",
+    lineas: [{ varianteId, cantidad: "2", precio: "1190", descuento: "0", tasa: "19" }],
+    pagos: [{ medio: "efectivo", valor: "5000" }],
+    ...cambios,
+  });
+  return { ...n, dueno, cajero, varianteId, cajaId, turnoId, dispositivoId, venta, rango };
+}
+
+const existencia = async (e: Awaited<ReturnType<typeof escenario>>) =>
+  (await listarCatalogo(e.dueno)).filas.find((f) => f.variante_id === e.varianteId)!.existencia;
+
+describe("cálculo exacto", () => {
+  it("separa el IVA incluido en el precio", () => {
+    expect(calcularLinea({ cantidad: "1", precio: "1190", descuento: "0", tasa: "19" })).toMatchObject({ base: "1000.00", impuesto: "190.00", total: "1190.00" });
+    expect(calcularLinea({ cantidad: "1", precio: "1000", descuento: "0", tasa: "0" })).toMatchObject({ base: "1000.00", impuesto: "0.00" });
+  });
+
+  it("no acumula el error de los decimales aproximados", () => {
+    const lineas = Array.from({ length: 3 }, () => ({ cantidad: "1", precio: "0.10", descuento: "0", tasa: "0" }));
+    expect(calcularVenta(lineas, []).total).toBe("0.30");
+    expect(calcularLinea({ cantidad: "0.250", precio: "3333", descuento: "0", tasa: "0" }).total).toBe("833.25");
+    expect(calcularLinea({ cantidad: "1.005", precio: "1", descuento: "0", tasa: "0" }).total).toBe("1.01");
+  });
+
+  it("base más impuesto siempre da el total", () => {
+    for (const precio of ["1", "99.99", "1234.57", "333.33", "7"]) {
+      const l = calcularLinea({ cantidad: "3", precio, descuento: "0", tasa: "19" });
+      expect(mismoDinero(sumarDinero([l.base, l.impuesto]), l.total)).toBe(true);
+    }
+  });
+
+  it("rechaza un descuento mayor que la línea", () => {
+    expect(() => calcularLinea({ cantidad: "1", precio: "100", descuento: "100.01", tasa: "0" })).toThrow(RangeError);
+  });
+
+  it("solo da cambio sobre el efectivo", () => {
+    const lineas = [{ cantidad: "1", precio: "1000", descuento: "0", tasa: "0" }];
+    expect(calcularVenta(lineas, [{ medio: "efectivo", valor: "2000" }])).toMatchObject({ cambio: "1000.00", cambioValido: true });
+    expect(calcularVenta(lineas, [{ medio: "tarjeta", valor: "2000" }]).cambioValido).toBe(false);
+    expect(calcularVenta(lineas, [{ medio: "efectivo", valor: "400" }]).faltante).toBe("600.00");
+  });
+
+  it("devolver por partes reparte el total sin perder un centavo", () => {
+    const linea = { cantidad: "3", total: "100.00", impuesto: "15.97" };
+    const primera = calcularDevolucionLinea(linea, { cantidad: "0", total: "0", impuesto: "0" }, "1");
+    const segunda = calcularDevolucionLinea(linea, { cantidad: "1", total: primera.total, impuesto: primera.impuesto }, "2");
+    expect(primera.total).toBe("33.33");
+    expect(segunda.total).toBe("66.67");
+    expect(segunda.impuesto).toBe((15.97 - Number(primera.impuesto)).toFixed(2));
+  });
+});
+
+describe("casos límite de centavos y peso", () => {
+  it("devolver de a poco una línea muy barata nunca da negativo y suma exacto", () => {
+    const linea = { cantidad: "4", total: "0.02", impuesto: "0.01" };
+    const ya = { cantidad: "0", total: "0.00", impuesto: "0.00" };
+    for (let i = 0; i < 4; i++) {
+      const parte = calcularDevolucionLinea(linea, ya, "1");
+      expect(parte.total.startsWith("-")).toBe(false);
+      ya.cantidad = sumarCantidades([ya.cantidad, "1"]);
+      ya.total = sumarDinero([ya.total, parte.total]);
+      ya.impuesto = sumarDinero([ya.impuesto, parte.impuesto]);
+    }
+    expect(ya).toEqual({ cantidad: "4.000", total: "0.02", impuesto: "0.01" });
+  });
+
+  it("acepta pesos con tres decimales escritos con coma, y sigue rechazando el punto ambiguo", () => {
+    expect(normalizarCantidad("1,250")).toBe("1.250");
+    expect(normalizarCantidad("0,250")).toBe("0.250");
+    expect(normalizarCantidad("2")).toBe("2");
+    expect(normalizarCantidad("1.250")).toBeNull();
+    expect(normalizarCantidad("1,2505")).toBeNull();
+  });
+
+  it("registra una venta de 1,250 kg, incluso al sincronizar", async () => {
+    const e = await escenario();
+    const entrada = e.venta({
+      origen: "sin_conexion",
+      lineas: [{ varianteId: e.varianteId, cantidad: "1.250", precio: "1190", descuento: "0", tasa: "19" }],
+    });
+    await registrarVenta(e.cajero, entrada);
+    expect((await obtenerVenta(e.dueno, entrada.id))!.total).toBe("1487.50");
+  });
+
+  it("devuelve 1,250 kg escritos en el formulario", async () => {
+    const e = await escenario();
+    const entrada = e.venta({ lineas: [{ varianteId: e.varianteId, cantidad: "2.500", precio: "1000", descuento: "0", tasa: "0" }], pagos: [{ medio: "efectivo", valor: "5000" }] });
+    await actualizarVariante(e.dueno, e.varianteId, { nombreVariante: "", sku: "", codigoBarras: "", precio: "1000", costo: "", stockMinimo: "" });
+    await registrarVenta(e.cajero, { ...entrada, origen: "sin_conexion" });
+    const lineaId = (await obtenerVenta(e.dueno, entrada.id))!.lineas[0].id;
+    const r = await devolverVenta(e.dueno, entrada.id, { operacionId: randomUUID(), motivo: "Prueba", medio: "efectivo", [`cantidad_${lineaId}`]: "1,250" });
+    expect(r).toMatchObject({ estado: "aplicada", total: "1250.00" });
+  });
+});
+
+describe("registrar una venta", () => {
+  it("guarda la copia de lo vendido, descuenta inventario y calcula el cambio", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    const r = await registrarVenta(e.cajero, entrada);
+    expect(r).toMatchObject({ estado: "aplicada", serie: "C1", revision: [] });
+
+    const v = await obtenerVenta(e.dueno, entrada.id);
+    expect(v).toMatchObject({ total: "2380.00", base: "2000.00", impuesto: "380.00", cambio: "2620.00" });
+    expect(v!.lineas[0]).toMatchObject({ descripcion: "Galletas", cantidad: "2.000", precio: "1190.00" });
+    expect(v!.lineas[0]).not.toHaveProperty("costo");
+    expect(Number(await existencia(e))).toBe(8);
+  });
+
+  it("un reintento no duplica la venta, el cobro ni el inventario", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    const [a, b, c] = await Promise.all([registrarVenta(e.cajero, entrada), registrarVenta(e.cajero, entrada), registrarVenta(e.cajero, entrada)]);
+    expect([a, b, c].filter((r) => r.estado === "aplicada")).toHaveLength(1);
+    expect((await registrarVenta(e.cajero, entrada)).estado).toBe("repetida");
+    expect((await listarVentas(e.dueno)).filas).toHaveLength(1);
+    expect(Number(await existencia(e))).toBe(8);
+    const resumen = await conTenant(e.tenantId, (tx) => resumirTurno(tx, e.turnoId));
+    expect(Number(resumen.esperado)).toBe(52380);
+  });
+
+  it("dos ventas simultáneas del último producto dejan la cuenta coherente", async () => {
+    const e = await escenario("1");
+    await guardarConfiguracionVentas(e.dueno, false);
+    const linea = [{ varianteId: e.varianteId, cantidad: "1", precio: "1190", descuento: "0", tasa: "19" }];
+    const resultados = await Promise.allSettled([
+      registrarVenta(e.cajero, e.venta({ lineas: linea })),
+      registrarVenta(e.cajero, e.venta({ lineas: linea })),
+    ]);
+    expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(Number(await existencia(e))).toBe(0);
+  });
+
+  it("en línea respeta la configuración de vender sin existencias", async () => {
+    const e = await escenario("1");
+    await guardarConfiguracionVentas(e.dueno, false);
+    await expect(registrarVenta(e.cajero, e.venta())).rejects.toThrow(/existencias/);
+    await guardarConfiguracionVentas(e.dueno, true);
+    const r = await registrarVenta(e.cajero, e.venta());
+    expect(r.revision[0]).toMatch(/existencias/);
+    expect(Number(await existencia(e))).toBe(-1);
+  });
+
+  it("sin conexión acepta la venta ya cobrada y la marca para revisión", async () => {
+    const e = await escenario("1");
+    await guardarConfiguracionVentas(e.dueno, false);
+    const entrada = e.venta({ origen: "sin_conexion" });
+    const r = await registrarVenta(e.cajero, entrada);
+    expect(r.estado).toBe("aplicada");
+    expect(r.revision[0]).toMatch(/existencias/);
+
+    const { filas } = await listarVentas(e.dueno, { porRevisar: true });
+    expect(filas.map((f) => f.id)).toContain(entrada.id);
+    await marcarRevisada(e.dueno, entrada.id);
+    expect((await listarVentas(e.dueno, { porRevisar: true })).filas).toHaveLength(0);
+    await expect(marcarRevisada(e.cajero, entrada.id)).rejects.toThrow(/permiso/);
+  });
+
+  it("un precio desactualizado se rechaza en línea y se revisa sin conexión", async () => {
+    const e = await escenario();
+    await actualizarVariante(e.dueno, e.varianteId, { nombreVariante: "", sku: "", codigoBarras: "", precio: "2000", costo: "", stockMinimo: "" });
+    await expect(registrarVenta(e.cajero, e.venta())).rejects.toThrow(/precio/);
+
+    const entrada = e.venta({ origen: "sin_conexion" });
+    const r = await registrarVenta(e.cajero, entrada);
+    expect(r.revision[0]).toMatch(/precio/);
+    expect((await obtenerVenta(e.dueno, entrada.id))!.total).toBe("2380.00");
+  });
+
+  it("un cambio de precio posterior no altera la venta", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    await registrarVenta(e.cajero, entrada);
+    await actualizarVariante(e.dueno, e.varianteId, { nombreVariante: "", sku: "", codigoBarras: "", precio: "9999", costo: "", stockMinimo: "" });
+    expect((await obtenerVenta(e.dueno, entrada.id))!.lineas[0].precio).toBe("1190.00");
+  });
+
+  it("los descuentos exigen permiso y motivo", async () => {
+    const e = await escenario();
+    const conDescuento = [{ varianteId: e.varianteId, cantidad: "1", precio: "1190", descuento: "190", tasa: "19" }];
+    await expect(registrarVenta(e.cajero, e.venta({ lineas: conDescuento, motivoDescuento: "Amigo" }))).rejects.toThrow(/permiso/);
+    await expect(registrarVenta(e.dueno, e.venta({ lineas: conDescuento }))).rejects.toThrow(/motivo/);
+    const entrada = e.venta({ lineas: conDescuento, motivoDescuento: "Cliente frecuente" });
+    await registrarVenta(e.dueno, entrada);
+    expect((await obtenerVenta(e.dueno, entrada.id))!.total).toBe("1000.00");
+    const { rows } = await conTenant(e.tenantId, (tx) => tx.query("select detalle from auditoria where accion = 'venta.descuento'"));
+    expect(rows[0].detalle.motivo).toBe("Cliente frecuente");
+  });
+
+  it("rechaza pagos insuficientes, cambio con tarjeta y datos vacíos", async () => {
+    const e = await escenario();
+    await expect(registrarVenta(e.cajero, e.venta({ pagos: [{ medio: "efectivo", valor: "100" }] }))).rejects.toThrow(/alcanza/);
+    await expect(registrarVenta(e.cajero, e.venta({ pagos: [{ medio: "tarjeta", valor: "5000" }] }))).rejects.toThrow(/efectivo/);
+    await expect(registrarVenta(e.cajero, e.venta({ lineas: [] }))).rejects.toThrow(/productos/);
+    await expect(registrarVenta(e.cajero, e.venta({ id: "no-es-uuid" }))).rejects.toThrow(/no válida/);
+  });
+
+  it("el bodeguero no puede vender", async () => {
+    const e = await escenario();
+    await expect(registrarVenta(actorDe(e.tenantId, e.duenoId, "bodeguero"), e.venta())).rejects.toThrow(/permiso/);
+  });
+});
+
+describe("consecutivos", () => {
+  it("dos dispositivos reciben rangos que no se cruzan", async () => {
+    const e = await escenario();
+    const otro = await pedirRango(e.cajero, { cajaId: e.cajaId, dispositivoId: randomUUID() });
+    expect(otro.siguiente).toBeGreaterThan(e.rango.hasta);
+  });
+
+  it("un número ajeno al rango se reemplaza y queda para revisión", async () => {
+    const e = await escenario();
+    const r = await registrarVenta(e.cajero, e.venta({ numero: 999999, origen: "sin_conexion" }));
+    expect(r.numero).not.toBe("999999");
+    expect(r.revision[0]).toMatch(/número/);
+  });
+
+  it("un número ya usado no se repite", async () => {
+    const e = await escenario();
+    const primera = await registrarVenta(e.cajero, e.venta());
+    const r = await registrarVenta(e.cajero, e.venta({ numero: Number(primera.numero), origen: "sin_conexion" }));
+    expect(r.numero).not.toBe(primera.numero);
+  });
+
+  it("una venta sin número, por rango agotado, recibe uno al sincronizar", async () => {
+    const e = await escenario();
+    const r = await registrarVenta(e.cajero, e.venta({ numero: null, origen: "sin_conexion" }));
+    expect(Number(r.numero)).toBeGreaterThan(e.rango.hasta);
+    expect(r.revision).toEqual([]);
+  });
+
+  it("los datos de caja no incluyen costos", async () => {
+    const e = await escenario();
+    const datos = await obtenerDatosCaja(e.cajero);
+    expect(datos.catalogo[0]).not.toHaveProperty("costo");
+    expect(datos.cajas[0].turno_id).toBe(e.turnoId);
+  });
+});
+
+describe("anular y devolver", () => {
+  const base = (cambios: Record<string, string> = {}) => ({ operacionId: randomUUID(), motivo: "Error de cobro", medio: "efectivo", ...cambios });
+
+  it("anular conserva la venta, reintegra inventario y resta de la caja, una sola vez", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    await registrarVenta(e.cajero, entrada);
+    const pedido = base();
+    expect((await anularVenta(e.dueno, entrada.id, pedido)).estado).toBe("aplicada");
+    expect((await anularVenta(e.dueno, entrada.id, pedido)).estado).toBe("repetida");
+    await expect(anularVenta(e.dueno, entrada.id, base())).rejects.toThrow(/anulada/);
+
+    const v = await obtenerVenta(e.dueno, entrada.id);
+    expect(v!.total).toBe("2380.00");
+    expect(v!.devoluciones).toHaveLength(1);
+    expect(Number(await existencia(e))).toBe(10);
+    const resumen = await conTenant(e.tenantId, (tx) => resumirTurno(tx, e.turnoId));
+    expect(Number(resumen.esperado)).toBe(50000);
+  });
+
+  it("devolver por partes no permite devolver más de lo vendido", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    await registrarVenta(e.cajero, entrada);
+    const lineaId = (await obtenerVenta(e.dueno, entrada.id))!.lineas[0].id;
+    await devolverVenta(e.dueno, entrada.id, { ...base(), reingresa: "on", [`cantidad_${lineaId}`]: "1" });
+    expect(Number(await existencia(e))).toBe(9);
+    await expect(devolverVenta(e.dueno, entrada.id, { ...base(), [`cantidad_${lineaId}`]: "2" })).rejects.toThrow(/quedan/);
+    await devolverVenta(e.dueno, entrada.id, { ...base(), [`cantidad_${lineaId}`]: "1" });
+    expect(Number(await existencia(e))).toBe(9);
+    await expect(anularVenta(e.dueno, entrada.id, base())).rejects.toThrow(/nada por devolver/);
+    const resumen = await conTenant(e.tenantId, (tx) => resumirTurno(tx, e.turnoId));
+    expect(Number(resumen.esperado)).toBe(50000);
+  });
+
+  it("no permite devolver una línea de otra venta", async () => {
+    const e = await escenario();
+    const a = e.venta();
+    const b = e.venta();
+    await registrarVenta(e.cajero, a);
+    await registrarVenta(e.cajero, b);
+    const ajena = (await obtenerVenta(e.dueno, b.id))!.lineas[0].id;
+    await expect(devolverVenta(e.dueno, a.id, { ...base(), [`cantidad_${ajena}`]: "1" })).rejects.toThrow(/no pertenece/);
+  });
+
+  it("el cajero no puede anular ni devolver", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    await registrarVenta(e.cajero, entrada);
+    await expect(anularVenta(e.cajero, entrada.id, base())).rejects.toThrow(/permiso/);
+    await expect(devolverVenta(e.cajero, entrada.id, base())).rejects.toThrow(/permiso/);
+  });
+
+  it("exige una caja abierta para devolver el dinero", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    await registrarVenta(e.cajero, entrada);
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "52380" });
+    await expect(anularVenta(e.dueno, entrada.id, base())).rejects.toThrow(/Abre la caja/);
+  });
+});
+
+describe("caja", () => {
+  it("el cierre cuadra con ventas, retiros, ingresos, devoluciones y cambio", async () => {
+    const e = await escenario();
+    const efectivo = e.venta(); // 2380 en efectivo, 5000 recibidos y 2620 de cambio
+    const tarjeta = e.venta({ pagos: [{ medio: "tarjeta", valor: "2380" }] });
+    const devuelta = e.venta();
+    await registrarVenta(e.cajero, efectivo);
+    await registrarVenta(e.cajero, tarjeta);
+    await registrarVenta(e.cajero, devuelta);
+    await anularVenta(e.dueno, devuelta.id, { operacionId: randomUUID(), motivo: "Se arrepintió", medio: "efectivo" });
+    await registrarMovimientoCaja(e.cajero, { operacionId: randomUUID(), turnoId: e.turnoId, tipo: "retiro", valor: "10000", motivo: "Consignación" });
+    await registrarMovimientoCaja(e.cajero, { operacionId: randomUUID(), turnoId: e.turnoId, tipo: "ingreso", valor: "500", motivo: "Monedas" });
+
+    const cierre = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "42800" });
+    expect(cierre).toMatchObject({ esperado: "42880.00", contado: "42800.00", diferencia: "-80.00" });
+    const repetido = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "1" });
+    expect(repetido).toMatchObject({ contado: "42800.00" });
+  });
+
+  it("no abre dos turnos en la misma caja y permite abrir tras cerrar", async () => {
+    const e = await escenario();
+    await expect(abrirTurno(e.cajero, { cajaId: e.cajaId, base: "0" })).rejects.toThrow(/ya está abierta/);
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000" });
+    await expect(abrirTurno(e.cajero, { cajaId: e.cajaId, base: "0" })).resolves.toBeTruthy();
+  });
+
+  it("un retiro repetido no se aplica dos veces y no entra a una caja cerrada", async () => {
+    const e = await escenario();
+    const retiro = { operacionId: randomUUID(), turnoId: e.turnoId, tipo: "retiro", valor: "1000", motivo: "Consignación" };
+    expect(await registrarMovimientoCaja(e.cajero, retiro)).toBe(true);
+    expect(await registrarMovimientoCaja(e.cajero, retiro)).toBe(false);
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "49000" });
+    await expect(registrarMovimientoCaja(e.cajero, { ...retiro, operacionId: randomUUID() })).rejects.toThrow(/cerrada/);
+  });
+
+  it("una venta sin conexión que llega tras el cierre queda para revisión; en línea se rechaza", async () => {
+    const e = await escenario();
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000" });
+    await expect(registrarVenta(e.cajero, e.venta())).rejects.toThrow(/cerrada/);
+    const r = await registrarVenta(e.cajero, e.venta({ origen: "sin_conexion" }));
+    expect(r.revision[0]).toMatch(/cerrada/);
+  });
+
+  it("el bodeguero no opera la caja", async () => {
+    const e = await escenario();
+    await expect(cerrarTurno(actorDe(e.tenantId, e.duenoId, "bodeguero"), { turnoId: e.turnoId, contado: "0" })).rejects.toThrow(/permiso/);
+  });
+});
+
+describe("aislamiento e inmutabilidad", () => {
+  it("un negocio no ve ni usa ventas, cajas, turnos o productos de otro", async () => {
+    const a = await escenario();
+    const b = await escenario();
+    const entrada = a.venta();
+    await registrarVenta(a.cajero, entrada);
+
+    expect(await obtenerVenta(b.dueno, entrada.id)).toBeNull();
+    expect((await listarVentas(b.dueno)).filas).toHaveLength(0);
+    await expect(anularVenta(b.dueno, entrada.id, { operacionId: randomUUID(), motivo: "Ataque", medio: "efectivo" })).rejects.toThrow(/no encontrada/);
+    await expect(registrarVenta(b.cajero, b.venta({ cajaId: a.cajaId }))).rejects.toThrow(/Caja no encontrada/);
+    await expect(registrarVenta(b.cajero, b.venta({ turnoId: a.turnoId }))).rejects.toThrow(/Turno no encontrado/);
+    await expect(
+      registrarVenta(b.cajero, b.venta({ lineas: [{ varianteId: a.varianteId, cantidad: "1", precio: "1190", descuento: "0", tasa: "19" }] })),
+    ).rejects.toThrow(/Producto no encontrado/);
+    await expect(cerrarTurno(b.cajero, { turnoId: a.turnoId, contado: "0" })).rejects.toThrow(/no encontrado/);
+    await expect(pedirRango(b.cajero, { cajaId: a.cajaId, dispositivoId: randomUUID() })).rejects.toThrow(/no encontrada/);
+
+    // El mismo identificador en otro negocio es otra venta: no revela ni toca la primera.
+    const r = await registrarVenta(b.cajero, b.venta({ id: entrada.id }));
+    expect(r.estado).toBe("aplicada");
+    expect((await obtenerVenta(a.dueno, entrada.id))!.lineas[0].descripcion).toBe("Galletas");
+  });
+
+  it("la base de datos impide editar o borrar ventas, pagos y devoluciones", async () => {
+    const e = await escenario();
+    await registrarVenta(e.cajero, e.venta());
+    for (const consulta of [
+      "update ventas set total = 1",
+      "delete from ventas",
+      "update venta_lineas set precio = 1",
+      "delete from venta_lineas",
+      "update pagos_venta set valor = 1",
+      "delete from pagos_venta",
+      "update devoluciones set total = 1",
+      "update movimientos_inventario set cantidad = 1",
+    ]) {
+      await expect(conTenant(e.tenantId, (tx) => tx.query(consulta))).rejects.toThrow(/permission denied/);
+    }
+  });
+});

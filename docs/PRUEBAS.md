@@ -9,21 +9,23 @@ npm test
 npm run typecheck
 npm run lint
 npm run build
+npm run test:navegador
 ```
 
 `npm test` borra y vuelve a crear la base `pos_test`, y se niega a correr sobre otra base. No toca los datos de `pos`.
 
-## Últimos resultados (2026-11-01)
+## Últimos resultados (2026-11-02)
 
 | Verificación | Resultado |
 |---|---|
-| `npm test` | 121 de 121 superadas |
+| `npm test` | 167 de 167 superadas |
 | `npm run typecheck` | Sin errores |
 | `npm run lint` | Sin errores ni advertencias |
 | `npm run build` | Compila |
-| Recorrido en Chrome real, sin ventana: etapa 1 | 26 de 26 comprobaciones superadas |
-| Recorrido en Chrome real, sin ventana: etapa 2 | 37 de 37 comprobaciones superadas |
-| Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 comprobaciones superadas |
+| Recorrido en Chrome real, sin ventana: etapa 1 | Sin fallos, repetido tras la etapa 3 |
+| Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, repetido tras la etapa 3 |
+| Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
+| Recorrido en Chrome real, sin ventana: caja | 42 de 42 comprobaciones superadas |
 
 ## Pruebas automatizadas
 
@@ -34,10 +36,17 @@ npm run build
 | [tests/negocio.test.ts](../tests/negocio.test.ts) | Creación de negocios, marca, contraste, intentos de inyección, permisos, usuarios y auditoría |
 | [tests/catalogo.test.ts](../tests/catalogo.test.ts) | Decimales exactos, CSV, productos, variantes, permisos y costos, movimientos, salidas simultáneas, reintentos e importación todo o nada |
 | [tests/plataforma.test.ts](../tests/plataforma.test.ts) | Separación entre roles y sesiones, creación todo o nada, desactivación inmediata, contraseña temporal y cambio de contraseña |
+| [tests/ventas.test.ts](../tests/ventas.test.ts) | Cálculo exacto, reintentos y envíos simultáneos, último producto, en línea contra sin conexión, consecutivos, anulación y devolución por partes, cierre de caja, permisos, aislamiento e inmutabilidad en la base |
+
+## Recorrido de la caja
+
+Está en [tests/navegador/](../tests/navegador/) y usa una base temporal, `pos_e2e`, que se borra al terminar. Se ejecuta con `npm run build` y luego `npm run test:navegador`, con Docker encendido y Chrome instalado. Usa el puerto 3100. No corre con `npm test`.
+
+Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja desde la copia guardada, recibo con número, supervivencia a cerrar la pestaña, servidor caído con la red activa y sincronización automática. También cubre lector, cambio, impresión, revisión, anulación, devolución parcial, cierre con el valor exacto, existencias, permisos del cajero, bloqueo del cierre con ventas pendientes y 375 px de ancho.
 
 ## Recorrido en navegador
 
-Se ejecutó contra la versión compilada, con scripts temporales que **no están en el repositorio**, de modo que no se repiten con `npm test`. Comprobó, en la etapa 1:
+Se ejecutó contra la versión compilada, con scripts temporales que **no están en el repositorio**, de modo que no se repiten con `npm test`. El 2026-11-02 las etapas 1 y 2 se repitieron en una base temporal. Comprobó, en la etapa 1:
 
 - Redirección sin sesión y negocio inexistente.
 - Dos negocios con color, tipografía y tema distintos, sin ver datos del otro.
@@ -65,12 +74,12 @@ En la administración de plataforma:
 - El dueño no puede abrir ninguna pantalla hasta cambiarla, y luego usa su panel.
 - Desactivar y reactivar un negocio con efecto inmediato.
 
-Los recorridos de las etapas 1 y 2 no se repitieron después de este cambio. Su cobertura de servicios sí, con `npm test`.
-
 Estos recorridos encontraron errores que las pruebas de servicio no veían, todos corregidos:
 
 - Etapa 1: desborde de la tabla de usuarios en celular, y pérdida de lo escrito en un formulario tras un error.
 - Etapa 2: **no se podían crear productos desde la pantalla**, porque el formulario no enviaba un campo que el validador exigía.
+
+La revisión del código de la etapa 3 encontró errores que ni las pruebas ni el primer recorrido vieron; están en el [CHANGELOG](../CHANGELOG.md). Cubren el caso con prueba automática los centavos y los pesos, y con recorrido el resultado del cierre y la cabecera de usuario. **Sin prueba que los reproduzca:** el reenvío de una venta rechazada y el bloqueo entre venta y devolución, que dependen de la coincidencia exacta en el tiempo.
 
 Por eso, llevar estos recorridos al repositorio es la siguiente mejora de pruebas.
 
@@ -78,7 +87,11 @@ Por eso, llevar estos recorridos al repositorio es la siguiente mejora de prueba
 
 - Tabletas, navegadores distintos de Chrome y lectores de pantalla.
 - Carga real de un logo.
-- Lector de códigos de barras físico.
+- Lector de códigos de barras e impresora físicos. El lector se simuló escribiendo el código y Enter, y la impresión con el modo de impresión de Chrome y un PDF de 80 mm.
+- Un día de operación real en una tienda.
+- Instalar la aplicación como PWA en un equipo. El archivo existe, pero no se probó la instalación.
+- Dos equipos reales vendiendo en una misma caja.
+- Catálogos grandes en la caja: se descargan completos al dispositivo.
 - Un CSV guardado directamente desde Excel. Se probaron el formato de la plantilla y la lectura de Windows-1252, pero no un archivo real de Excel.
 - Archivos cercanos al límite de 1 MB o 5.000 filas.
 - Rendimiento con muchos negocios o usuarios simultáneos.

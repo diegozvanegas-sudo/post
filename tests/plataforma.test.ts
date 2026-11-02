@@ -51,6 +51,15 @@ const TABLAS_DE_NEGOCIOS = [
   "variantes",
   "movimientos_inventario",
   "existencias",
+  "turnos_caja",
+  "movimientos_caja",
+  "rangos_consecutivos",
+  "ventas",
+  "venta_lineas",
+  "pagos_venta",
+  "revisiones_venta",
+  "devoluciones",
+  "devolucion_lineas",
 ];
 
 describe("el rol de la plataforma no accede a datos de los negocios", () => {

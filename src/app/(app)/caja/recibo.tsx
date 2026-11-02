@@ -1,0 +1,71 @@
+import type { DatosRecibo } from "@/lib/almacen-local";
+import { NOMBRE_MEDIO } from "@/lib/calculo-venta";
+import { esPositivo, formatearCantidad, formatearDinero } from "@/lib/decimal";
+
+type Marca = { negocio: string; encabezado: string; pie: string };
+
+/** Se dibuja igual con o sin conexión, porque no consulta nada al servidor. */
+export function Recibo({ datos, marca }: { datos: DatosRecibo; marca: Marca }) {
+  return (
+    <article aria-label="Recibo" className="recibo mx-auto max-w-sm space-y-3 rounded-lg border border-linea p-4">
+      <header className="text-center">
+        <p className="text-lg font-bold">{marca.negocio}</p>
+        {marca.encabezado && <p className="whitespace-pre-line">{marca.encabezado}</p>}
+      </header>
+      <dl className="grid grid-cols-2 gap-x-2">
+        <dt>Recibo</dt>
+        <dd className="text-right font-semibold">{datos.numero ? `${datos.serie}-${datos.numero}` : "Número pendiente"}</dd>
+        <dt>Fecha</dt>
+        <dd className="text-right">{new Date(datos.vendidaEn).toLocaleString("es-CO")}</dd>
+        <dt>Atendió</dt>
+        <dd className="text-right">{datos.cajero}</dd>
+      </dl>
+      <table className="w-full text-left">
+        <thead>
+          <tr className="border-b border-linea">
+            <th scope="col">Producto</th>
+            <th scope="col" className="text-right">Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {datos.lineas.map((l, i) => (
+            <tr key={i} className="border-b border-linea align-top">
+              <td>
+                {l.descripcion}
+                <br />
+                <span className="text-suave">
+                  {formatearCantidad(l.cantidad)} × {formatearDinero(l.precio)}
+                  {esPositivo(l.descuento) && ` − ${formatearDinero(l.descuento)}`}
+                </span>
+              </td>
+              <td className="text-right tabular-nums">{formatearDinero(l.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="grid grid-cols-2 gap-x-2 tabular-nums">
+        <dt>Base</dt>
+        <dd className="text-right">{formatearDinero(datos.base)}</dd>
+        <dt>Impuesto</dt>
+        <dd className="text-right">{formatearDinero(datos.impuesto)}</dd>
+        {esPositivo(datos.descuento) && (
+          <>
+            <dt>Descuento incluido</dt>
+            <dd className="text-right">{formatearDinero(datos.descuento)}</dd>
+          </>
+        )}
+        <dt className="text-lg font-bold">Total</dt>
+        <dd className="text-right text-lg font-bold">{formatearDinero(datos.total)}</dd>
+        {datos.pagos.map((p, i) => (
+          <div key={i} className="contents">
+            <dt>{NOMBRE_MEDIO[p.medio]}</dt>
+            <dd className="text-right">{formatearDinero(p.valor)}</dd>
+          </div>
+        ))}
+        <dt>Cambio</dt>
+        <dd className="text-right">{formatearDinero(datos.cambio)}</dd>
+      </dl>
+      {marca.pie && <p className="whitespace-pre-line text-center">{marca.pie}</p>}
+    </article>
+  );
+}

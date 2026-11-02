@@ -37,9 +37,24 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Los mensajes de error no revelan si un correo o negocio existe. La pantalla de entrada sí indica si un código de negocio existe, porque debe mostrar su marca.
 - Desactivar un usuario borra sus sesiones.
 
+## Ventas y caja
+
+- `pos_app` no puede modificar ni borrar ventas, líneas, pagos ni devoluciones: lo impone la base, y las pruebas lo verifican.
+- `pos_plataforma` no tiene acceso a ninguna tabla de ventas o caja.
+- Las rutas `/api/caja` exigen sesión, que la petición venga del mismo origen, y una cabecera con el usuario de la pantalla. Esa cabecera impide que una pestaña vieja de otra persona u otro negocio suba su cola con la sesión actual.
+- El identificador de venta se valida dentro del negocio. El mismo identificador en otro negocio es otra venta y no revela la primera.
+- Los datos que la caja guarda en el dispositivo no incluyen costos.
+
+**Riesgos conocidos**
+
+- Las ventas pendientes, el catálogo y los precios quedan sin cifrar en el navegador del equipo.
+- Sin conexión, el servidor no puede verificar la sesión: quien tenga el equipo abierto en la caja puede seguir registrando ventas hasta que vuelva la conexión.
+- Declarar una venta como `sin_conexion` evita un rechazo de precio o de descuento. No la oculta: queda por revisar y con su autor.
+- Borrar los datos del navegador pierde las ventas no sincronizadas.
+
 ## Auditoría
 
-Se registran entrada, salida, bloqueo, creación del negocio, cambios de marca; creación, activación y desactivación de usuarios; creación y cambios de productos y variantes, cambios de precio y costo con sus valores, ajustes de inventario e importaciones. Los movimientos de inventario tampoco se pueden modificar ni borrar.
+Se registran apertura y cierre de caja, retiros e ingresos, descuentos, anulaciones, devoluciones, revisiones y cambios de la configuración de ventas. También entrada, salida, bloqueo, creación del negocio, cambios de marca; creación, activación y desactivación de usuarios; creación y cambios de productos y variantes, cambios de precio y costo con sus valores, ajustes de inventario e importaciones. Los movimientos de inventario tampoco se pueden modificar ni borrar.
 
 Todavía no se registra la creación ni desactivación de categorías, ni la desactivación de impuestos. La aplicación solo puede agregar y consultar: `pos_app` no tiene permiso para modificar ni borrar.
 
@@ -55,6 +70,7 @@ Las entradas pasan por Zod en el servidor y el SQL siempre es parametrizado. La 
 
 - Revisar los avisos de `npm audit` en dependencias de desarrollo. `npm audit --omit=dev` reporta 0 vulnerabilidades en lo que se despliega (2026-11-01).
 - Añadir doble factor a los administradores de plataforma.
+- Confirmar que la comprobación de origen de `/api/caja` funciona detrás del proxy de producción, porque compara con la cabecera `host`.
 - No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
 - Añadir encabezados de seguridad (CSP y otros).
 - Limitar intentos por dirección IP. Hoy el límite es por cuenta, así que se puede bloquear a alguien a propósito conociendo su correo.

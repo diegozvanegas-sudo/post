@@ -89,6 +89,18 @@ body {
   cursor: pointer;
 }
 
+@media print {
+  .no-imprimir {
+    display: none !important;
+  }
+
+  .recibo {
+    border: 0;
+    max-width: 80mm;
+    padding: 0;
+  }
+}
+
 :is(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--foreground);
   outline-offset: 2px;

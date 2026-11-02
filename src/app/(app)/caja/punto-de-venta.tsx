@@ -1,0 +1,559 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AlmacenLocal, type DatosCaja, type DatosRecibo, type ProductoCaja, type Rango, type VentaEnCola } from "@/lib/almacen-local";
+import { calcularVenta, MEDIOS_PAGO, NOMBRE_MEDIO, sumarCantidades, type MedioPago } from "@/lib/calculo-venta";
+import { esPositivo, formatearDinero, normalizarCantidad, normalizarDecimal, valorEditable } from "@/lib/decimal";
+import { Recibo } from "./recibo";
+
+type Props = {
+  tenantId: string;
+  usuarioId: string;
+  cajero: string;
+  puedeDescontar: boolean;
+  marca: { negocio: string; encabezado: string; pie: string };
+};
+
+type Linea = { producto: ProductoCaja; cantidad: string; descuento: string };
+type Envio = { resultado: "aplicada"; serie: string; numero: string } | { resultado: "rechazada"; mensaje: string } | { resultado: "sesion" } | { resultado: "red" };
+
+const MINIMO_RANGO = 50;
+const TIEMPO_ESPERA_MS = 8000;
+
+const nombreDe = (p: ProductoCaja) => (p.variante === "Única" ? p.producto : `${p.producto} · ${p.variante}`);
+
+function suscribirConexion(aviso: () => void) {
+  window.addEventListener("online", aviso);
+  window.addEventListener("offline", aviso);
+  return () => {
+    window.removeEventListener("online", aviso);
+    window.removeEventListener("offline", aviso);
+  };
+}
+
+async function enviarVenta(venta: VentaEnCola["venta"], usuarioId: string): Promise<Envio> {
+  try {
+    const respuesta = await fetch("/api/caja/ventas", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-pos-usuario": usuarioId },
+      body: JSON.stringify(venta),
+      signal: AbortSignal.timeout(TIEMPO_ESPERA_MS),
+    });
+    if (respuesta.status === 401) return { resultado: "sesion" };
+    const cuerpo = await respuesta.json().catch(() => null);
+    if (respuesta.ok) return { resultado: "aplicada", serie: cuerpo.serie, numero: cuerpo.numero };
+    if (respuesta.status === 403 || respuesta.status === 422) return { resultado: "rechazada", mensaje: cuerpo?.error ?? "Venta rechazada." };
+    return { resultado: "red" };
+  } catch {
+    return { resultado: "red" };
+  }
+}
+
+/** Todo el cálculo sale de la misma función que usa el servidor. */
+function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[]) {
+  const entradas = [];
+  for (const l of lineas) {
+    const cantidad = normalizarCantidad(l.cantidad);
+    const descuento = normalizarDecimal(l.descuento || "0", 2);
+    if (!cantidad || !esPositivo(cantidad)) return { problema: `Revisa la cantidad de ${nombreDe(l.producto)}.` };
+    if (descuento === null) return { problema: `Revisa el descuento de ${nombreDe(l.producto)}.` };
+    entradas.push({ varianteId: l.producto.variante_id, cantidad, descuento, precio: l.producto.precio, tasa: l.producto.tasa });
+  }
+  const llenos: { medio: MedioPago; valor: string }[] = [];
+  for (const p of pagos) {
+    if (!p.valor.trim()) continue;
+    const valor = normalizarDecimal(p.valor, 2);
+    if (!valor || !esPositivo(valor)) return { problema: `Revisa el valor de ${NOMBRE_MEDIO[p.medio]}.` };
+    llenos.push({ medio: p.medio, valor });
+  }
+  try {
+    const sinPago = calcularVenta(entradas, []);
+    // Sin valor escrito, se entiende que paga exacto con el medio elegido.
+    const finales = llenos.length || !esPositivo(sinPago.total) ? llenos : [{ medio: pagos[0].medio, valor: sinPago.total }];
+    return { entradas, pagos: finales, resultado: calcularVenta(entradas, finales) };
+  } catch (e) {
+    if (e instanceof RangeError) return { problema: e.message };
+    throw e;
+  }
+}
+
+/** Sin esto, la pantalla no abriría al recargar sin conexión. */
+async function prepararSinConexion() {
+  if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+  await navigator.serviceWorker.register("/sw.js");
+  const listo = await navigator.serviceWorker.ready;
+  const recursos = performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/_next/static/"));
+  listo.active?.postMessage({ tipo: "guardar", recursos });
+}
+
+export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marca }: Props) {
+  const almacen = useMemo(() => (typeof indexedDB === "undefined" ? null : new AlmacenLocal(tenantId, usuarioId)), [tenantId, usuarioId]);
+  const navegadorEnLinea = useSyncExternalStore(suscribirConexion, () => navigator.onLine, () => true);
+  const [falloRed, setFalloRed] = useState(false);
+  const [sesionVencida, setSesionVencida] = useState(false);
+  const [datos, setDatos] = useState<DatosCaja | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [cajaId, setCajaId] = useState<string | null>(null);
+  const [cola, setCola] = useState<VentaEnCola[]>([]);
+  const [busqueda, setBusqueda] = useState("");
+  const [lineas, setLineas] = useState<Linea[]>([]);
+  const [pagos, setPagos] = useState<{ medio: MedioPago; valor: string }[]>([{ medio: "efectivo", valor: "" }]);
+  const [motivoDescuento, setMotivoDescuento] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [cobrando, setCobrando] = useState(false);
+  const [recibo, setRecibo] = useState<DatosRecibo | null>(null);
+  const sincronizando = useRef(false);
+  const cobrandoId = useRef<string | null>(null);
+  const buscador = useRef<HTMLInputElement>(null);
+
+  const enLinea = navegadorEnLinea && !falloRed;
+  const caja = datos?.cajas.find((c) => c.id === cajaId) ?? null;
+  const pendientes = cola.filter((f) => !f.rechazo);
+  const rechazadas = cola.filter((f) => f.rechazo);
+
+  const asegurarRango = useCallback(
+    async (id: string) => {
+      if (!almacen) return;
+      const rango = await almacen.leer<Rango>(`rango-${id}`);
+      if (rango && rango.hasta - rango.siguiente >= MINIMO_RANGO) return;
+      const respuesta = await fetch("/api/caja/rango", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-pos-usuario": usuarioId },
+        body: JSON.stringify({ cajaId: id, dispositivoId: await almacen.dispositivoId() }),
+      });
+      if (respuesta.ok) await almacen.escribir(`rango-${id}`, await respuesta.json());
+    },
+    [almacen, usuarioId],
+  );
+
+  const cargarDatos = useCallback(async () => {
+    if (!almacen) return;
+    let nuevos: DatosCaja | undefined;
+    try {
+      const respuesta = await fetch("/api/caja/datos", { headers: { "x-pos-usuario": usuarioId }, signal: AbortSignal.timeout(TIEMPO_ESPERA_MS) });
+      if (respuesta.status === 401) setSesionVencida(true);
+      if (respuesta.ok) {
+        nuevos = (await respuesta.json()) as DatosCaja;
+        await almacen.escribir("datos", nuevos);
+        setFalloRed(false);
+        setSesionVencida(false);
+      }
+    } catch {
+      setFalloRed(true);
+    }
+    nuevos ??= await almacen.leer<DatosCaja>("datos");
+    setCargando(false);
+    if (!nuevos) return;
+    setDatos(nuevos);
+
+    const guardada = await almacen.leer<string>("caja");
+    const elegida =
+      nuevos.cajas.find((c) => c.id === guardada) ?? nuevos.cajas.find((c) => c.turno_id) ?? nuevos.cajas[0];
+    if (!elegida) return;
+    setCajaId(elegida.id);
+    await asegurarRango(elegida.id).catch(() => undefined);
+  }, [almacen, asegurarRango, usuarioId]);
+
+  /** Envía en orden. Ante un fallo de red se detiene sin perder nada, y lo vuelve a intentar más tarde. */
+  const sincronizar = useCallback(async () => {
+    if (!almacen || sincronizando.current) return;
+    sincronizando.current = true;
+    try {
+      let aplicadas = 0;
+      for (const fila of await almacen.listarCola()) {
+        // La venta que se está cobrando ahora la envía cobrar(): enviarla también aquí podría revivirla si se rechaza.
+        if (fila.rechazo || fila.venta.id === cobrandoId.current) continue;
+        const envio = await enviarVenta(fila.venta, usuarioId);
+        if (envio.resultado === "aplicada") {
+          await almacen.quitarDeCola(fila.venta.id);
+          aplicadas++;
+        } else if (envio.resultado === "rechazada") {
+          await almacen.actualizarEnCola({ ...fila, rechazo: envio.mensaje });
+        } else if (envio.resultado === "sesion") {
+          setSesionVencida(true);
+          break;
+        } else {
+          setFalloRed(true);
+          break;
+        }
+        setCola(await almacen.listarCola());
+      }
+      if (aplicadas > 0) setFalloRed(false);
+      setCola(await almacen.listarCola());
+    } finally {
+      sincronizando.current = false;
+    }
+  }, [almacen, usuarioId]);
+
+  useEffect(() => {
+    if (!almacen) return;
+    const intentar = () => {
+      void cargarDatos().then(sincronizar);
+    };
+    intentar();
+    prepararSinConexion().catch(() => undefined);
+    window.addEventListener("online", intentar);
+    const repetir = setInterval(() => void sincronizar(), 30000);
+    const repetirDatos = setInterval(() => void cargarDatos(), 300000);
+    return () => {
+      window.removeEventListener("online", intentar);
+      clearInterval(repetir);
+      clearInterval(repetirDatos);
+    };
+  }, [almacen, cargarDatos, sincronizar]);
+
+  const resultados = useMemo(() => {
+    const texto = busqueda.trim().toLowerCase();
+    if (!texto || !datos) return [];
+    return datos.catalogo
+      .filter((p) => nombreDe(p).toLowerCase().includes(texto) || p.sku?.toLowerCase() === texto || p.codigo_barras === texto)
+      .slice(0, 8);
+  }, [busqueda, datos]);
+
+  function agregar(producto: ProductoCaja) {
+    setLineas((actuales) => {
+      const existente = actuales.find((l) => l.producto.variante_id === producto.variante_id);
+      if (!existente) return [...actuales, { producto, cantidad: "1", descuento: "" }];
+      const cantidad = normalizarCantidad(existente.cantidad);
+      if (!cantidad) return actuales;
+      return actuales.map((l) => (l === existente ? { ...l, cantidad: valorEditable(sumarCantidades([cantidad, "1"])) } : l));
+    });
+    setBusqueda("");
+    setError(null);
+    buscador.current?.focus();
+  }
+
+  /** El lector de códigos escribe el código y envía Enter. */
+  function alEnviarBusqueda(evento: React.FormEvent) {
+    evento.preventDefault();
+    const texto = busqueda.trim().toLowerCase();
+    const exacto = datos?.catalogo.find((p) => p.codigo_barras === busqueda.trim() || p.sku?.toLowerCase() === texto);
+    const elegido = exacto ?? (resultados.length === 1 ? resultados[0] : null);
+    if (elegido) agregar(elegido);
+    else if (texto && resultados.length === 0) setError(`No encontramos "${busqueda.trim()}".`);
+  }
+
+  function cambiarLinea(id: string, cambios: Partial<Linea>) {
+    setLineas((actuales) => actuales.map((l) => (l.producto.variante_id === id ? { ...l, ...cambios } : l)));
+  }
+
+  const calculo = armarCobro(lineas, pagos);
+
+  async function cobrar() {
+    setError(null);
+    if (!almacen || !caja?.turno_id || !calculo.resultado || cobrando) return;
+    const { entradas, pagos: finales, resultado } = calculo;
+    if (entradas.length === 0) return setError("Agrega al menos un producto.");
+    if (esPositivo(resultado.faltante)) return setError(`Falta ${formatearDinero(resultado.faltante)} para cubrir el total.`);
+    if (!resultado.cambioValido) return setError("El cambio solo se puede dar en efectivo.");
+    if (esPositivo(resultado.descuento) && motivoDescuento.trim().length === 0) return setError("Escribe el motivo del descuento.");
+
+    setCobrando(true);
+    try {
+      const vendidaEn = new Date().toISOString();
+      const id = crypto.randomUUID();
+      cobrandoId.current = id;
+      const dispositivoId = await almacen.dispositivoId();
+      // Primero queda guardada: si algo falla de aquí en adelante, la venta no se pierde.
+      const guardada = await almacen.guardarVenta(caja.id, (numero) => ({
+        rechazo: null,
+        venta: {
+          id,
+          dispositivoId,
+          cajaId: caja.id,
+          turnoId: caja.turno_id!,
+          numero,
+          origen: "sin_conexion",
+          vendidaEn,
+          motivoDescuento: motivoDescuento.trim(),
+          lineas: entradas,
+          pagos: finales,
+        },
+        recibo: {
+          serie: caja.serie,
+          numero: numero === null ? null : String(numero),
+          vendidaEn,
+          cajero,
+          lineas: lineas.map((l, i) => ({
+            descripcion: nombreDe(l.producto),
+            cantidad: entradas[i].cantidad,
+            precio: l.producto.precio,
+            descuento: resultado.lineas[i].descuento,
+            total: resultado.lineas[i].total,
+          })),
+          base: resultado.base,
+          impuesto: resultado.impuesto,
+          descuento: resultado.descuento,
+          total: resultado.total,
+          cambio: resultado.cambio,
+          pagos: finales,
+        },
+      }));
+
+      let datosRecibo = guardada.recibo;
+      if (navigator.onLine) {
+        const envio = await enviarVenta({ ...guardada.venta, origen: "en_linea" }, usuarioId);
+        if (envio.resultado === "rechazada") {
+          // Aún no se ha entregado recibo: se corrige y se vuelve a cobrar.
+          await almacen.quitarDeCola(id);
+          setCola(await almacen.listarCola());
+          setError(envio.mensaje);
+          void cargarDatos();
+          return;
+        }
+        if (envio.resultado === "aplicada") {
+          await almacen.quitarDeCola(id);
+          datosRecibo = { ...datosRecibo, serie: envio.serie, numero: envio.numero };
+          setFalloRed(false);
+        } else if (envio.resultado === "sesion") {
+          setSesionVencida(true);
+        } else {
+          setFalloRed(true);
+        }
+      }
+      setCola(await almacen.listarCola());
+      setRecibo(datosRecibo);
+      setLineas([]);
+      setPagos([{ medio: "efectivo", valor: "" }]);
+      setMotivoDescuento("");
+    } catch {
+      setError("No se pudo guardar la venta en este dispositivo. No la entregues como cobrada e inténtalo de nuevo.");
+    } finally {
+      cobrandoId.current = null;
+      setCobrando(false);
+    }
+  }
+
+  function nuevaVenta() {
+    setRecibo(null);
+    void cargarDatos().then(sincronizar);
+    setTimeout(() => buscador.current?.focus(), 0);
+  }
+
+  const estado = (
+    <div role="status" className="no-imprimir flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-superficie p-3">
+      <span className="font-semibold">
+        <span aria-hidden="true">{enLinea ? "● " : "○ "}</span>
+        {enLinea ? "Con conexión" : "Sin conexión"}
+      </span>
+      <span>{pendientes.length === 0 ? "Todo sincronizado" : `${pendientes.length} por sincronizar`}</span>
+      {sesionVencida && (
+        <span className="font-semibold text-error">
+          Tu sesión venció. <Link href="/ingresar" className="underline">Vuelve a ingresar</Link> para sincronizar.
+        </span>
+      )}
+    </div>
+  );
+
+  if (recibo) {
+    return (
+      <div className="space-y-4">
+        {estado}
+        <h1 className="no-imprimir text-2xl font-bold">
+          Venta registrada{esPositivo(recibo.cambio) && ` · Cambio: ${formatearDinero(recibo.cambio)}`}
+        </h1>
+        <Recibo datos={recibo} marca={marca} />
+        <div className="no-imprimir flex flex-wrap gap-3">
+          <button className="boton" onClick={nuevaVenta} autoFocus>Nueva venta</button>
+          <button className="boton-secundario" onClick={() => window.print()}>Imprimir recibo</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {estado}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Caja</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          {datos && datos.cajas.length > 1 && (
+            <label className="flex items-center gap-2 font-medium">
+              Caja
+              <select
+                value={cajaId ?? ""}
+                className="campo mt-0"
+                onChange={(e) => {
+                  setCajaId(e.target.value);
+                  void almacen?.escribir("caja", e.target.value);
+                  void asegurarRango(e.target.value).catch(() => undefined);
+                }}
+              >
+                {datos.cajas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+            </label>
+          )}
+          <Link href="/caja/turno" className="boton-secundario">Abrir o cerrar caja</Link>
+        </div>
+      </div>
+
+      {rechazadas.length > 0 && (
+        <section aria-labelledby="titulo-rechazadas" className="rounded-lg border border-linea p-3">
+          <h2 id="titulo-rechazadas" className="font-semibold text-error">Ventas que el servidor no aceptó</h2>
+          <p>Siguen guardadas en este dispositivo. Avísale al administrador.</p>
+          <ul className="mt-2 list-disc ps-5">
+            {rechazadas.map((f) => (
+              <li key={f.venta.id}>
+                {f.recibo.numero ? `${f.recibo.serie}-${f.recibo.numero}` : "Sin número"} · {formatearDinero(f.recibo.total)}: {f.rechazo}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {cargando ? (
+        <p>Cargando…</p>
+      ) : !datos ? (
+        <p role="alert" className="text-error">Conéctate a internet una vez para descargar los productos a este dispositivo.</p>
+      ) : !caja?.turno_id ? (
+        <section className="space-y-3 rounded-lg bg-superficie p-4">
+          <h2 className="text-lg font-semibold">Esta caja está cerrada</h2>
+          <p>Ábrela para empezar a vender. Abrir la caja requiere conexión.</p>
+          <Link href="/caja/turno" className="boton">Abrir caja</Link>
+        </section>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+          <section aria-label="Productos de la venta" className="space-y-3">
+            <form role="search" onSubmit={alEnviarBusqueda}>
+              <label className="block font-medium">
+                Buscar o escanear un producto
+                <input
+                  ref={buscador}
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  type="search"
+                  autoFocus
+                  autoComplete="off"
+                  className="campo"
+                />
+              </label>
+            </form>
+            {resultados.length > 0 && (
+              <ul aria-label="Resultados" className="divide-y divide-linea rounded-lg border border-linea">
+                {resultados.map((p) => (
+                  <li key={p.variante_id}>
+                    <button onClick={() => agregar(p)} className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 p-2 text-left">
+                      <span>{nombreDe(p)}</span>
+                      <span className="tabular-nums">{formatearDinero(p.precio)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {lineas.length === 0 ? (
+              <p className="text-suave">Aún no hay productos en esta venta.</p>
+            ) : (
+              <ul className="divide-y divide-linea">
+                {lineas.map((l) => {
+                  const nombre = nombreDe(l.producto);
+                  return (
+                    <li key={l.producto.variante_id} className="flex flex-wrap items-end gap-3 py-3">
+                      <div className="min-w-40 grow">
+                        <p className="font-medium">{nombre}</p>
+                        <p className="text-suave tabular-nums">{formatearDinero(l.producto.precio)} / {l.producto.unidad}</p>
+                      </div>
+                      <label className="w-24 font-medium">
+                        Cantidad
+                        <input
+                          aria-label={`Cantidad de ${nombre}`}
+                          value={l.cantidad}
+                          onChange={(e) => cambiarLinea(l.producto.variante_id, { cantidad: e.target.value })}
+                          inputMode="decimal"
+                          className="campo"
+                        />
+                      </label>
+                      {puedeDescontar && (
+                        <label className="w-28 font-medium">
+                          Descuento
+                          <input
+                            aria-label={`Descuento de ${nombre}`}
+                            value={l.descuento}
+                            onChange={(e) => cambiarLinea(l.producto.variante_id, { descuento: e.target.value })}
+                            inputMode="decimal"
+                            className="campo"
+                          />
+                        </label>
+                      )}
+                      <button
+                        className="min-h-11 cursor-pointer underline"
+                        aria-label={`Quitar ${nombre}`}
+                        onClick={() => setLineas((a) => a.filter((x) => x !== l))}
+                      >
+                        Quitar
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section aria-label="Cobro" className="space-y-3 rounded-lg bg-superficie p-4">
+            <p className="flex items-baseline justify-between">
+              <span className="text-lg font-semibold">Total</span>
+              <output aria-label="Total de la venta" className="text-3xl font-bold tabular-nums">
+                {formatearDinero(calculo.resultado?.total ?? "0")}
+              </output>
+            </p>
+            {calculo.resultado && (
+              <p className="text-suave tabular-nums">Incluye impuesto por {formatearDinero(calculo.resultado.impuesto)}</p>
+            )}
+            {pagos.map((p, i) => (
+              <div key={i} className="grid grid-cols-2 gap-3">
+                <label className="block font-medium">
+                  Medio de pago
+                  <select
+                    value={p.medio}
+                    className="campo"
+                    onChange={(e) => setPagos((a) => a.map((x, j) => (j === i ? { ...x, medio: e.target.value as MedioPago } : x)))}
+                  >
+                    {MEDIOS_PAGO.map((m) => <option key={m} value={m}>{NOMBRE_MEDIO[m]}</option>)}
+                  </select>
+                </label>
+                <label className="block font-medium">
+                  {p.medio === "efectivo" ? "Recibido" : "Valor"}
+                  <input
+                    value={p.valor}
+                    placeholder={i === 0 ? "Exacto" : ""}
+                    inputMode="decimal"
+                    className="campo"
+                    onChange={(e) => setPagos((a) => a.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))}
+                  />
+                </label>
+              </div>
+            ))}
+            <div className="flex gap-4">
+              {pagos.length < 4 && (
+                <button className="min-h-11 cursor-pointer underline" onClick={() => setPagos((a) => [...a, { medio: "tarjeta", valor: "" }])}>
+                  Agregar otro medio
+                </button>
+              )}
+              {pagos.length > 1 && (
+                <button className="min-h-11 cursor-pointer underline" onClick={() => setPagos((a) => a.slice(0, -1))}>
+                  Quitar el último
+                </button>
+              )}
+            </div>
+            {calculo.resultado && esPositivo(calculo.resultado.descuento) && (
+              <label className="block font-medium">
+                Motivo del descuento
+                <input value={motivoDescuento} onChange={(e) => setMotivoDescuento(e.target.value)} maxLength={300} className="campo" />
+              </label>
+            )}
+            {calculo.resultado && esPositivo(calculo.resultado.cambio) && (
+              <p className="flex items-baseline justify-between text-lg font-semibold">
+                <span>Cambio</span>
+                <span className="tabular-nums">{formatearDinero(calculo.resultado.cambio)}</span>
+              </p>
+            )}
+            {(calculo.problema || error) && <p role="alert" className="text-error">{calculo.problema ?? error}</p>}
+            <button className="boton w-full text-lg" onClick={cobrar} disabled={cobrando || Boolean(calculo.problema)}>
+              {cobrando ? "Registrando…" : "Cobrar"}
+            </button>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

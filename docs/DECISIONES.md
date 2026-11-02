@@ -95,3 +95,45 @@
 - **Motivo:** quien crea el negocio no debe conocer la contraseña definitiva del dueño.
 - **Alternativas evaluadas:** enlace de activación por correo, que requiere un servicio de correo que aún no existe.
 - **Consecuencias:** hay que entregar la contraseña por un medio seguro. Los negocios creados por terminal también la exigen, salvo los de `npm run demo`. Las cuentas existentes no cambian.
+
+## 2026-11-01 — Etapa 3 genérica, con reglas fiscales provisionales
+
+- **Motivo:** el dueño decidió avanzar sin esperar al contador y ajustar los detalles después.
+- **Alternativas evaluadas:** esperar la respuesta del contador antes de construir la caja.
+- **Consecuencias:** **provisional:** el recibo no es factura electrónica; el IVA se separa y se redondea por línea, la mitad hacia arriba; la numeración va por serie de caja y puede tener saltos, y un número se pierde si la venta en línea se rechaza. Hay que confirmar todo esto antes de operar con clientes reales. El cambio de reglas de cálculo se concentra en `calculo-venta.ts`.
+
+## 2026-11-01 — Cálculo de la venta en un solo módulo, compartido por navegador y servidor
+
+- **Motivo:** sin conexión el recibo se calcula en el navegador, y debe coincidir exactamente con lo que después registra el servidor.
+- **Alternativas evaluadas:** calcular solo en PostgreSQL, que no existe sin conexión; usar una librería decimal, que es una dependencia innecesaria para estas operaciones.
+- **Consecuencias:** se usa `BigInt` con enteros de centavos. El servidor recalcula siempre.
+
+## 2026-11-01 — Una venta sin conexión se acepta y se revisa
+
+- **Motivo:** el dinero ya se recibió y el cliente ya tiene su recibo. Rechazarla dejaría la caja sin explicar.
+- **Alternativas evaluadas:** rechazarla al sincronizar, como se hace en línea.
+- **Consecuencias:** un usuario con acceso técnico podría declarar una venta como `sin_conexion` para evitar un rechazo. Queda marcada para revisión y con su autor, pero la revisión es la barrera: no la impide.
+
+## 2026-11-01 — Vender sin existencias viene permitido
+
+- **Motivo:** una tienda que empieza rara vez tiene el inventario exacto, y la caja no debe detenerse.
+- **Alternativas evaluadas:** rechazar por defecto.
+- **Consecuencias:** las existencias pueden quedar negativas, y cada caso queda por revisar. Cada negocio puede cambiarlo.
+
+## 2026-11-01 — Cierre de caja a ciegas
+
+- **Motivo:** contar sin conocer el valor esperado hace útil la diferencia.
+- **Alternativas evaluadas:** mostrar el esperado todo el tiempo.
+- **Consecuencias:** quien cierra ve el resultado solo después de cerrar. Un cierre no se puede editar ni reabrir.
+
+## 2026-11-01 — Abrir y cerrar caja requieren conexión
+
+- **Motivo:** es lo más sencillo y evita dos turnos abiertos en una misma caja o un arqueo sin todas las ventas.
+- **Alternativas evaluadas:** abrir turnos sin conexión, con conflictos que resolver al sincronizar.
+- **Consecuencias:** si un día amanece sin internet y la caja está cerrada, no se puede vender desde el sistema. Es el límite a validar en el piloto.
+
+## 2026-11-02 — Los pesos con coma y tres decimales son válidos en la caja
+
+- **Motivo:** la regla que rechaza `1.500` también impedía vender 1,250 kg, incluso ventas ya cobradas sin conexión.
+- **Alternativas evaluadas:** eliminar la regla, que reabriría el riesgo con los precios.
+- **Consecuencias:** en cantidades de caja y devoluciones se acepta `1,250`, y `1.250` se sigue rechazando. Los ajustes de inventario y la importación conservan la regla anterior.

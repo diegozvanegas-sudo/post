@@ -1,5 +1,30 @@
 # Cambios
 
+## 2026-11-02 — Etapa 3: venta en mostrador y caja
+
+**Añadido**
+
+- Caja en `/caja`: lector de códigos, varios medios de pago, cambio, descuentos con motivo y recibo imprimible.
+- Venta sin internet: cola local, numeración por rangos, sincronización sin duplicados y archivo de instalación como PWA, sin probar la instalación.
+- Turnos: apertura, retiros, ingresos y cierre a ciegas con diferencia.
+- Ventas: consulta, anulación, devolución parcial y revisión de ventas señaladas.
+- Configuración para permitir o no vender sin existencias.
+- Migración `0004_ventas_caja.sql`: ejecuta `npm run db:migrar`.
+- Recorrido de la caja con `npm run test:navegador`, y la dependencia de desarrollo `playwright-core`.
+
+**Provisional**
+
+- El recibo no es factura electrónica. El IVA por línea y la numeración están por confirmar con un contador.
+
+**Corregido durante la revisión**
+
+- Una devolución parcial de una línea muy barata podía fallar por centavos negativos.
+- No se podían vender pesos como 1,250 kg, y una venta así hecha sin conexión quedaba rechazada.
+- Quien cerraba la caja no veía el resultado del cierre.
+- Una venta rechazada podía volver a enviarse por la sincronización en segundo plano.
+- Una venta y una devolución simultáneas podían trabarse entre sí.
+- Una pestaña vieja podía subir su cola con la sesión de otra persona.
+
 ## 2026-11-01 — Administración de plataforma
 
 **Añadido**

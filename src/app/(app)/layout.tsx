@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { salirAccion } from "@/app/acciones/sesion";
+import { funcionActiva } from "@/lib/funciones";
 import { tokensDeMarca } from "@/lib/marca";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
 
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
   const { negocio, usuario } = await exigirContexto();
+  const vendeEnMostrador = funcionActiva(negocio.funciones, "venta_mostrador");
   return (
     <div data-tema={negocio.marca.tema} style={tokensDeMarca(negocio.marca)} className="lienzo">
-      <header className="bg-marca text-sobre-marca">
+      <header className="no-imprimir bg-marca text-sobre-marca">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 p-4">
           {negocio.marca.logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element -- cada negocio usa su propio dominio de imágenes
@@ -16,6 +18,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
           )}
           <Link href="/panel" className="font-bold">{negocio.nombre}</Link>
           <nav aria-label="Principal" className="flex flex-wrap gap-4">
+            {vendeEnMostrador && puede(usuario.rol, "ventas:registrar") && <Link href="/caja">Caja</Link>}
+            {vendeEnMostrador && puede(usuario.rol, "ventas:ver") && <Link href="/ventas">Ventas</Link>}
             {puede(usuario.rol, "catalogo:ver") && <Link href="/productos">Productos</Link>}
             {puede(usuario.rol, "inventario:ver") && <Link href="/inventario">Inventario</Link>}
             {puede(usuario.rol, "marca:editar") && <Link href="/configuracion/marca">Marca</Link>}
