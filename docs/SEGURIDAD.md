@@ -52,6 +52,12 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Declarar una venta como `sin_conexion` evita un rechazo de precio o de descuento. No la oculta: queda por revisar y con su autor.
 - Borrar los datos del navegador pierde las ventas no sincronizadas.
 
+## Restablecer contraseñas
+
+La contraseña temporal se muestra una sola vez y no queda en texto plano ni en la auditoría. Restablecer cierra las sesiones de esa persona, levanta su bloqueo y la obliga a cambiarla. Quien restablece conoce la temporal, pero no la definitiva.
+
+`pos_plataforma` sigue sin acceso a la tabla de usuarios. Solo puede ejecutar `restablecer_contrasena_dueno`, que actúa únicamente sobre el dueño, devuelve solo su correo y queda en ambas auditorías. Con esto, un administrador de plataforma podría entrar a un negocio con la temporal, y el dueño lo notaría al no poder entrar con su contraseña. Es un poder real: protege esa cuenta con doble factor antes de producción.
+
 ## Auditoría
 
 Se registran apertura y cierre de caja, retiros e ingresos, descuentos, anulaciones, devoluciones, revisiones y cambios de la configuración de ventas. También entrada, salida, bloqueo, creación del negocio, cambios de marca; creación, activación y desactivación de usuarios; creación y cambios de productos y variantes, cambios de precio y costo con sus valores, ajustes de inventario e importaciones. Los movimientos de inventario tampoco se pueden modificar ni borrar.
@@ -74,6 +80,6 @@ Las entradas pasan por Zod en el servidor y el SQL siempre es parametrizado. La 
 - No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
 - Añadir encabezados de seguridad (CSP y otros).
 - Limitar intentos por dirección IP. Hoy el límite es por cuenta, así que se puede bloquear a alguien a propósito conociendo su correo.
-- Restablecer contraseñas de forma segura, y obligar a cambiar la contraseña inicial de los usuarios creados por un dueño o administrador. Hoy solo se obliga al dueño de un negocio nuevo.
+- Obligar a cambiar la contraseña inicial de los usuarios creados por un dueño o administrador. Hoy solo se obliga al dueño de un negocio nuevo y a quien se le restablece.
 - Definir respaldos y su restauración, y una política de retención de datos personales conforme a la ley colombiana.
 - Borrar periódicamente sesiones vencidas. Hoy solo se limpian cuando ese usuario vuelve a entrar.

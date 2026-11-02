@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlmacenLocal, type DatosCaja, type DatosRecibo, type ProductoCaja, type Rango, type VentaEnCola } from "@/lib/almacen-local";
 import { calcularVenta, MEDIOS_PAGO, NOMBRE_MEDIO, sumarCantidades, type MedioPago } from "@/lib/calculo-venta";
-import { esPositivo, formatearDinero, normalizarCantidad, normalizarDecimal, valorEditable } from "@/lib/decimal";
+import { esPositivo, formatearCantidad, formatearDinero, normalizarCantidad, normalizarDecimal, valorEditable } from "@/lib/decimal";
 import { Recibo } from "./recibo";
 
 type Props = {
@@ -22,6 +22,9 @@ const MINIMO_RANGO = 50;
 const TIEMPO_ESPERA_MS = 8000;
 
 const nombreDe = (p: ProductoCaja) => (p.variante === "Única" ? p.producto : `${p.producto} · ${p.variante}`);
+
+const textoExistencia = (p: ProductoCaja) =>
+  esPositivo(p.existencia) && !p.existencia.startsWith("-") ? `Quedan ${formatearCantidad(p.existencia)}` : "Sin existencias";
 
 function suscribirConexion(aviso: () => void) {
   window.addEventListener("online", aviso);
@@ -103,6 +106,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
   const [error, setError] = useState<string | null>(null);
   const [cobrando, setCobrando] = useState(false);
   const [recibo, setRecibo] = useState<DatosRecibo | null>(null);
+  const [reabiertaId, setReabiertaId] = useState<string | null>(null);
   const sincronizando = useRef(false);
   const cobrandoId = useRef<string | null>(null);
   const buscador = useRef<HTMLInputElement>(null);
@@ -312,6 +316,10 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
           setFalloRed(true);
         }
       }
+      if (reabiertaId) {
+        await almacen.quitarDeCola(reabiertaId);
+        setReabiertaId(null);
+      }
       setCola(await almacen.listarCola());
       setRecibo(datosRecibo);
       setLineas([]);
@@ -323,6 +331,36 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
       cobrandoId.current = null;
       setCobrando(false);
     }
+  }
+
+  async function reintentar(fila: VentaEnCola) {
+    if (!almacen) return;
+    await almacen.actualizarEnCola({ ...fila, rechazo: null });
+    setCola(await almacen.listarCola());
+    await sincronizar();
+  }
+
+  /**
+   * Una venta rechazada nunca se aplicó, así que cobrarla de nuevo no la duplica. Lleva sus productos
+   * a la venta actual, y la original sigue guardada hasta que la nueva quede registrada.
+   */
+  function reabrir(fila: VentaEnCola) {
+    const productos = fila.venta.lineas.map((l) => ({ linea: l, producto: datos?.catalogo.find((p) => p.variante_id === l.varianteId) }));
+    if (productos.some((p) => !p.producto)) {
+      setError("Uno de sus productos ya no está activo. Avísale al administrador.");
+      return;
+    }
+    setLineas(
+      productos.map(({ linea, producto }) => ({
+        producto: producto!,
+        cantidad: valorEditable(linea.cantidad).replace(".", ","),
+        descuento: puedeDescontar && esPositivo(linea.descuento) ? valorEditable(linea.descuento) : "",
+      })),
+    );
+    setPagos(fila.venta.pagos.length ? fila.venta.pagos.map((p) => ({ medio: p.medio, valor: valorEditable(p.valor) })) : [{ medio: "efectivo", valor: "" }]);
+    setMotivoDescuento(fila.venta.motivoDescuento);
+    setReabiertaId(fila.venta.id);
+    setError(null);
   }
 
   function nuevaVenta() {
@@ -391,13 +429,26 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
       {rechazadas.length > 0 && (
         <section aria-labelledby="titulo-rechazadas" className="rounded-lg border border-linea p-3">
           <h2 id="titulo-rechazadas" className="font-semibold text-error">Ventas que el servidor no aceptó</h2>
-          <p>Siguen guardadas en este dispositivo. Avísale al administrador.</p>
-          <ul className="mt-2 list-disc ps-5">
-            {rechazadas.map((f) => (
-              <li key={f.venta.id}>
-                {f.recibo.numero ? `${f.recibo.serie}-${f.recibo.numero}` : "Sin número"} · {formatearDinero(f.recibo.total)}: {f.rechazo}
-              </li>
-            ))}
+          <p>
+            Siguen guardadas en este dispositivo y no cuentan en la caja. <strong>Reintentar</strong> la envía de nuevo si ya se resolvió el problema.
+            <strong> Reabrir</strong> lleva sus productos a la venta actual para registrarla otra vez, sin volver a cobrarle al cliente.
+          </p>
+          <ul className="mt-2 divide-y divide-linea">
+            {rechazadas.map((f) => {
+              const nombre = f.recibo.numero ? `${f.recibo.serie}-${f.recibo.numero}` : "sin número";
+              return (
+                <li key={f.venta.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                  <span>
+                    {nombre} · {formatearDinero(f.recibo.total)}: {f.rechazo}
+                    {f.venta.id === reabiertaId && <strong> (reabierta en la venta actual)</strong>}
+                  </span>
+                  <span className="flex gap-2">
+                    <button className="boton-secundario" aria-label={`Reintentar venta ${nombre}`} onClick={() => reintentar(f)}>Reintentar</button>
+                    <button className="boton-secundario" aria-label={`Reabrir venta ${nombre}`} onClick={() => reabrir(f)}>Reabrir</button>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -434,7 +485,10 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                 {resultados.map((p) => (
                   <li key={p.variante_id}>
                     <button onClick={() => agregar(p)} className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 p-2 text-left">
-                      <span>{nombreDe(p)}</span>
+                      <span>
+                        {nombreDe(p)}
+                        {p.controla_inventario && <span className="block text-suave">{textoExistencia(p)}</span>}
+                      </span>
                       <span className="tabular-nums">{formatearDinero(p.precio)}</span>
                     </button>
                   </li>
@@ -451,7 +505,10 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                     <li key={l.producto.variante_id} className="flex flex-wrap items-end gap-3 py-3">
                       <div className="min-w-40 grow">
                         <p className="font-medium">{nombre}</p>
-                        <p className="text-suave tabular-nums">{formatearDinero(l.producto.precio)} / {l.producto.unidad}</p>
+                        <p className="text-suave tabular-nums">
+                          {formatearDinero(l.producto.precio)} / {l.producto.unidad}
+                          {l.producto.controla_inventario && ` · ${textoExistencia(l.producto)}`}
+                        </p>
                       </div>
                       <label className="w-24 font-medium">
                         Cantidad

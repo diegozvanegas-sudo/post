@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ErrorNegocio } from "@/server/errores";
 import { COOKIE_PLATAFORMA, exigirAdministrador } from "@/server/plataforma/contexto";
-import { cambiarActivoNegocio, crearNegocioDesdePlataforma } from "@/server/plataforma/negocios";
+import { cambiarActivoNegocio, crearNegocioDesdePlataforma, restablecerContrasenaDueno } from "@/server/plataforma/negocios";
 import { cerrarSesionPlataforma, iniciarSesionPlataforma } from "@/server/plataforma/sesiones";
 import { ejecutar, type EstadoFormulario } from "./formulario";
 
@@ -65,6 +65,17 @@ export async function crearNegocioAccion(_previo: EstadoNuevoNegocio, formulario
     };
   } catch (error) {
     if (error instanceof ErrorNegocio) return { error: error.message, valores: entrada };
+    throw error;
+  }
+}
+
+export async function restablecerDuenoAccion(id: string): Promise<{ error?: string; contrasena?: string }> {
+  const admin = await exigirAdministrador();
+  try {
+    const { correo, contrasena } = await restablecerContrasenaDueno(admin, id);
+    return { contrasena: `${correo}: ${contrasena}` };
+  } catch (error) {
+    if (error instanceof ErrorNegocio) return { error: error.message };
     throw error;
   }
 }

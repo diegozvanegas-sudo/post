@@ -34,9 +34,12 @@ export async function obtenerDatosCaja(actor: Actor) {
       precio: string;
       tasa: string;
       unidad: string;
+      controla_inventario: boolean;
+      existencia: string;
     }>(
       `select v.id as variante_id, p.nombre as producto, v.nombre as variante, v.sku, v.codigo_barras,
-              v.precio, i.tasa, p.unidad
+              v.precio, i.tasa, p.unidad, p.controla_inventario,
+              coalesce((select sum(e.cantidad) from existencias e where e.variante_id = v.id), 0) as existencia
        from variantes v
        join productos p on p.id = v.producto_id
        join impuestos i on i.id = p.impuesto_id

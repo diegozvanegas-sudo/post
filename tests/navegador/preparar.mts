@@ -2,7 +2,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { Client } from "pg";
-import { cerrarPool } from "../../src/server/db/pool";
+import { hashContrasena } from "../../src/server/auth/contrasena";
+import { cerrarPool, conAdmin } from "../../src/server/db/pool";
 import { aplicarMigraciones } from "../../src/server/db/migrar";
 import { crearProducto, listarImpuestos } from "../../src/server/negocio/catalogo";
 import { obtenerEstructura } from "../../src/server/negocio/estructura";
@@ -55,5 +56,9 @@ await registrarAjuste(dueno, {
   motivo: "Inicial",
 });
 await crearUsuario(dueno, { nombre: "Cajero", email: "cajero@e2e.prueba", contrasena: clave, rol: "cajero" });
+const hashAdmin = await hashContrasena(clave);
+await conAdmin((tx) =>
+  tx.query("insert into administradores_plataforma (email, nombre, contrasena_hash) values ('admin@e2e.prueba', 'Admin', $1)", [hashAdmin]),
+);
 writeFileSync(SALIDA!, JSON.stringify({ clave, varianteId: producto!.varianteId }));
 await cerrarPool();

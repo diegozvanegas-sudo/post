@@ -23,7 +23,9 @@ import {
   obtenerVenta,
   registrarVenta,
 } from "@/server/negocio/ventas";
-import { actorDe, negocioDePrueba } from "./ayudas";
+import { crearUsuario, restablecerContrasena } from "@/server/negocio/usuarios";
+import { iniciarSesion, validarSesion } from "@/server/auth/sesiones";
+import { actorDe, contextoDe, CONTRASENA, negocioDePrueba } from "./ayudas";
 
 afterAll(cerrarPool);
 
@@ -416,6 +418,56 @@ describe("caja", () => {
   it("el bodeguero no opera la caja", async () => {
     const e = await escenario();
     await expect(cerrarTurno(actorDe(e.tenantId, e.duenoId, "bodeguero"), { turnoId: e.turnoId, contado: "0" })).rejects.toThrow(/permiso/);
+  });
+});
+
+describe("existencias en la caja", () => {
+  it("los datos de caja traen la existencia y bajan con cada venta", async () => {
+    const e = await escenario();
+    const antes = await obtenerDatosCaja(e.cajero);
+    expect(Number(antes.catalogo[0].existencia)).toBe(10);
+    expect(antes.catalogo[0].controla_inventario).toBe(true);
+    await registrarVenta(e.cajero, e.venta());
+    expect(Number((await obtenerDatosCaja(e.cajero)).catalogo[0].existencia)).toBe(8);
+  });
+});
+
+describe("restablecer contraseñas dentro del negocio", () => {
+  const usuarioNuevo = async (e: Awaited<ReturnType<typeof escenario>>, rol: string) => {
+    const email = `${rol}-${randomUUID().slice(0, 8)}@prueba.prueba`;
+    const id = await crearUsuario(e.dueno, { nombre: rol, email, contrasena: CONTRASENA, rol });
+    return { id, email };
+  };
+
+  it("obliga a cambiarla, cierra sus sesiones y no la deja en la auditoría", async () => {
+    const e = await escenario();
+    const u = await usuarioNuevo(e, "cajero");
+    const { token } = await contextoDe(e.slug, u.email);
+    const temporal = await restablecerContrasena(e.dueno, u.id);
+
+    expect(await validarSesion(token)).toBeNull();
+    expect(await iniciarSesion({ slug: e.slug, email: u.email, contrasena: CONTRASENA })).toBeNull();
+    const sesion = await iniciarSesion({ slug: e.slug, email: u.email, contrasena: temporal });
+    expect((await validarSesion(sesion!.token))!.usuario.debeCambiarContrasena).toBe(true);
+    const { rows } = await conTenant(e.tenantId, (tx) => tx.query("select detalle::text from auditoria where entidad_id = $1", [u.id]));
+    expect(JSON.stringify(rows)).not.toContain(temporal);
+  });
+
+  it("respeta la jerarquía y no aplica a la propia cuenta", async () => {
+    const e = await escenario();
+    const admin = await usuarioNuevo(e, "administrador");
+    const otro = await usuarioNuevo(e, "administrador");
+    const comoAdmin = actorDe(e.tenantId, admin.id, "administrador");
+    await expect(restablecerContrasena(comoAdmin, e.duenoId)).rejects.toThrow(/permiso/);
+    await expect(restablecerContrasena(comoAdmin, otro.id)).rejects.toThrow(/permiso/);
+    await expect(restablecerContrasena(e.dueno, e.duenoId)).rejects.toThrow(/propia/);
+    await expect(restablecerContrasena(actorDe(e.tenantId, admin.id, "cajero"), otro.id)).rejects.toThrow(/permiso/);
+  });
+
+  it("no alcanza a usuarios de otro negocio", async () => {
+    const a = await escenario();
+    const b = await escenario();
+    await expect(restablecerContrasena(b.dueno, a.duenoId)).rejects.toThrow(/no encontrado/);
   });
 });
 

@@ -17,7 +17,8 @@
 - Importación de catálogo por CSV, con revisión previa y aplicación todo o nada.
 - Inventario por movimientos: ajustes con motivo, historial y existencias bajas.
 - Costos visibles solo para dueño y administrador.
-- Administración de plataforma en `/plataforma`: crear, buscar, activar y desactivar negocios.
+- Administración de plataforma en `/plataforma`: crear, buscar, activar y desactivar negocios, y restablecer la contraseña del dueño.
+- Restablecer contraseñas de usuarios desde **Usuarios**.
 - Cambio obligatorio de la contraseña temporal del dueño.
 - Caja en `/caja`: lector de códigos, varios medios de pago, cambio, descuentos con motivo y recibo imprimible.
 - Venta sin internet: cola local, recibo con rangos de numeración por dispositivo y sincronización sin duplicados.
@@ -43,8 +44,7 @@
 - Abrir y cerrar caja requiere conexión.
 - Las ventas pendientes de un usuario solo suben cuando ese usuario vuelve a entrar en ese dispositivo.
 - Sin conexión, quien ya tenía la caja guardada puede seguir usándola aunque su sesión venza, hasta que vuelva la conexión.
-- Las existencias no se muestran en la caja.
-- Una venta rechazada por el servidor queda visible en el dispositivo, sin pantalla para resolverla.
+- Las existencias de la caja no incluyen, sin conexión, lo vendido desde la última actualización.
 - Un número de recibo se pierde si la venta en línea se rechaza.
 - El service worker solo se activa en producción (`npm run build` y `npm start`), no con `npm run dev`.
 - Sin pruebas con lector de códigos ni impresora físicos. La impresión se revisó en el modo de impresión de Chrome y en PDF de 80 mm.
@@ -53,7 +53,7 @@
 
 **Deuda conocida**
 
-- Cambiar roles y restablecer contraseñas.
+- Cambiar roles.
 - Pantallas para crear sucursales, bodegas y cajas, ajustar funciones y consultar la auditoría.
 - Subdominios por negocio y carga de logos.
 - Pruebas de interfaz automatizadas en el repositorio: la de la caja ya está. Faltan las de las etapas 1 y 2 y plataforma.
@@ -70,6 +70,6 @@
 
 ## Próximo paso
 
-Hacer el piloto de un día en una tienda real, y confirmar con un contador las reglas provisionales.
+Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-02): 167 de 167 superadas, tipos y lint sin errores, compilación correcta, 42 de 42 comprobaciones de la caja en Chrome y etapas 1 y 2 sin fallos. El recorrido de plataforma no se repitió. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Última verificación (2026-11-02): 174 de 174 pruebas automatizadas, tipos y lint sin errores, compilación correcta y 54 de 54 comprobaciones de la caja en Chrome. Las etapas 1 y 2 no se repitieron después de la preparación del piloto, y el recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.

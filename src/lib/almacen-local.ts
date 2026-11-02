@@ -12,6 +12,9 @@ export type ProductoCaja = {
   precio: string;
   tasa: string;
   unidad: string;
+  controla_inventario: boolean;
+  /** Dato de la última descarga: sin conexión no incluye lo vendido después. */
+  existencia: string;
 };
 
 export type CajaLocal = { id: string; nombre: string; serie: string; turno_id: string | null };

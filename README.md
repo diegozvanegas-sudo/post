@@ -64,6 +64,8 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 |---|---|
 | [docs/GUIA_DE_USO.md](docs/GUIA_DE_USO.md) | Cómo usar el sistema, por tarea |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Cómo está construido y cómo añadir módulos |
+| [docs/PILOTO.md](docs/PILOTO.md) | Cómo hacer el piloto de un día en una tienda |
+| [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) | Plan de publicación y respaldos |
 | [docs/PRUEBAS.md](docs/PRUEBAS.md) | Qué se prueba y últimos resultados |
 | [docs/SEGURIDAD.md](docs/SEGURIDAD.md) | Aislamiento, credenciales y pendientes de seguridad |
 | [docs/DECISIONES.md](docs/DECISIONES.md) | Decisiones técnicas y sus motivos |

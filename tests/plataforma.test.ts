@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { hashContrasena } from "@/server/auth/contrasena";
 import { buscarNegocioPublico, cambiarContrasena, iniciarSesion, MAX_INTENTOS, validarSesion } from "@/server/auth/sesiones";
 import { cerrarPool, conAdmin, conPlataforma, conTenant, obtenerPool } from "@/server/db/pool";
-import { cambiarActivoNegocio, crearNegocioDesdePlataforma, listarNegocios } from "@/server/plataforma/negocios";
+import { cambiarActivoNegocio, crearNegocioDesdePlataforma, listarNegocios, restablecerContrasenaDueno } from "@/server/plataforma/negocios";
 import {
   cerrarSesionPlataforma,
   iniciarSesionPlataforma,
@@ -61,6 +61,43 @@ const TABLAS_DE_NEGOCIOS = [
   "devoluciones",
   "devolucion_lineas",
 ];
+
+describe("restablecer la contraseña del dueño", () => {
+  it("cambia la contraseña, cierra sus sesiones, obliga a cambiarla y no deja la clave en la auditoría", async () => {
+    const admin = await administrador();
+    const n = await negocioDePrueba();
+    const { token } = await contextoDe(n.slug, n.email);
+
+    const { correo, contrasena } = await restablecerContrasenaDueno(admin, n.tenantId);
+    expect(correo).toBe(n.email);
+    expect(await validarSesion(token)).toBeNull();
+    expect(await iniciarSesion({ slug: n.slug, email: n.email, contrasena: CONTRASENA })).toBeNull();
+
+    const sesion = await iniciarSesion({ slug: n.slug, email: n.email, contrasena });
+    expect((await validarSesion(sesion!.token))!.usuario.debeCambiarContrasena).toBe(true);
+
+    const { rows } = await conAdmin((tx) => tx.query("select detalle::text from auditoria_plataforma where entidad_id = $1", [n.tenantId]));
+    expect(JSON.stringify(rows)).not.toContain(contrasena);
+  });
+
+  it("desbloquea al dueño y rechaza un negocio inexistente o un identificador inválido", async () => {
+    const admin = await administrador();
+    const n = await negocioDePrueba();
+    for (let i = 0; i < MAX_INTENTOS; i++) await iniciarSesion({ slug: n.slug, email: n.email, contrasena: "clave-incorrecta-1" });
+    const { contrasena } = await restablecerContrasenaDueno(admin, n.tenantId);
+    expect(await iniciarSesion({ slug: n.slug, email: n.email, contrasena })).not.toBeNull();
+
+    await expect(restablecerContrasenaDueno(admin, randomUUID())).rejects.toThrow(/no existe/);
+    await expect(restablecerContrasenaDueno(admin, "x")).rejects.toThrow(/no encontrado/);
+  });
+
+  it("la función no está disponible para la aplicación de los negocios", async () => {
+    const n = await negocioDePrueba();
+    await expect(
+      conTenant(n.tenantId, (tx) => tx.query("select restablecer_contrasena_dueno($1, 'x')", [n.tenantId])),
+    ).rejects.toThrow(/permission denied/);
+  });
+});
 
 describe("el rol de la plataforma no accede a datos de los negocios", () => {
   it("no tiene privilegios para saltarse las políticas", async () => {

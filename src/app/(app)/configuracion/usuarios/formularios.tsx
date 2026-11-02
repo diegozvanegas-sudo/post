@@ -1,8 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { cambiarActivoAccion, crearUsuarioAccion } from "@/app/acciones/configuracion";
+import { cambiarActivoAccion, crearUsuarioAccion, restablecerContrasenaAccion } from "@/app/acciones/configuracion";
 import { Aviso } from "../aviso";
+import { BotonRestablecer } from "./restablecer";
+
+export function RestablecerUsuario({ usuarioId, nombre }: { usuarioId: string; nombre: string }) {
+  return <BotonRestablecer nombre={nombre} restablecer={() => restablecerContrasenaAccion(usuarioId)} />;
+}
 
 export function FormularioUsuario({ roles }: { roles: { valor: string; nombre: string }[] }) {
   const [estado, accion, enviando] = useActionState(crearUsuarioAccion, {});

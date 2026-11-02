@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { NOMBRE_ROL, puede, puedeGestionarRol, ROLES } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
 import { listarUsuarios } from "@/server/negocio/usuarios";
-import { BotonEstado, FormularioUsuario } from "./formularios";
+import { BotonEstado, FormularioUsuario, RestablecerUsuario } from "./formularios";
 
 export default async function PaginaUsuarios() {
   const contexto = await exigirContexto();
@@ -34,7 +34,10 @@ export default async function PaginaUsuarios() {
                 <td className="p-2">{fila.activo ? "Activo" : "Inactivo"}</td>
                 <td className="p-2">
                   {fila.id !== usuario.id && puedeGestionarRol(usuario.rol, fila.rol) && (
-                    <BotonEstado usuarioId={fila.id} nombre={fila.nombre} activo={fila.activo} />
+                    <div className="space-y-2">
+                      <BotonEstado usuarioId={fila.id} nombre={fila.nombre} activo={fila.activo} />
+                      <RestablecerUsuario usuarioId={fila.id} nombre={fila.nombre} />
+                    </div>
                   )}
                 </td>
               </tr>

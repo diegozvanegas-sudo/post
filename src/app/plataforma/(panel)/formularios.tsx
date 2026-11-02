@@ -1,8 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { cambiarActivoNegocioAccion, crearNegocioAccion } from "@/app/acciones/plataforma";
+import { cambiarActivoNegocioAccion, crearNegocioAccion, restablecerDuenoAccion } from "@/app/acciones/plataforma";
 import { Aviso } from "@/app/(app)/configuracion/aviso";
+import { BotonRestablecer } from "@/app/(app)/configuracion/usuarios/restablecer";
+
+export function RestablecerDueno({ id, nombre }: { id: string; nombre: string }) {
+  return <BotonRestablecer nombre={`el dueño de ${nombre}`} restablecer={() => restablecerDuenoAccion(id)} />;
+}
 
 export function FormularioNegocio() {
   const [estado, accion, enviando] = useActionState(crearNegocioAccion, {});

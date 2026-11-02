@@ -42,3 +42,6 @@ next-env.d.ts
 
 !.env.example
 .demo-credenciales.txt
+
+# Respaldos de la base: contienen datos reales
+/respaldos/

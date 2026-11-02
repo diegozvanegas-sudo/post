@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { generarContrasena } from "@/server/auth/contrasena";
+import { generarContrasena, hashContrasena } from "@/server/auth/contrasena";
 import { conPlataforma } from "@/server/db/pool";
 import { ErrorNegocio } from "@/server/errores";
 import { crearNegocioEn } from "./crear-negocio";
@@ -55,6 +55,24 @@ export async function crearNegocioDesdePlataforma(
     return creado;
   });
   return { tenantId, contrasenaTemporal };
+}
+
+/** Devuelve la contraseña temporal una sola vez. La plataforma nunca ve la lista de usuarios del negocio. */
+export async function restablecerContrasenaDueno(admin: Administrador, id: string) {
+  if (!z.uuid().safeParse(id).success) throw new ErrorNegocio("Negocio no encontrado.");
+  const contrasena = generarContrasena();
+  const hash = await hashContrasena(contrasena);
+  return conPlataforma(async (tx) => {
+    const { rows } = await tx.query<{ correo: string | null }>("select restablecer_contrasena_dueno($1, $2) as correo", [id, hash]);
+    if (!rows[0].correo) throw new ErrorNegocio("Ese negocio no existe o no tiene un dueño activo.");
+    await auditarPlataforma(tx, {
+      administradorId: admin.id,
+      accion: "dueno.contrasena_restablecida",
+      entidad: "tenant",
+      entidadId: id,
+    });
+    return { correo: rows[0].correo, contrasena };
+  });
 }
 
 export async function cambiarActivoNegocio(admin: Administrador, id: string, activo: boolean) {

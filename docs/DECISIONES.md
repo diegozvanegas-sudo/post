@@ -137,3 +137,15 @@
 - **Motivo:** la regla que rechaza `1.500` también impedía vender 1,250 kg, incluso ventas ya cobradas sin conexión.
 - **Alternativas evaluadas:** eliminar la regla, que reabriría el riesgo con los precios.
 - **Consecuencias:** en cantidades de caja y devoluciones se acepta `1,250`, y `1.250` se sigue rechazando. Los ajustes de inventario y la importación conservan la regla anterior.
+
+## 2026-11-02 — La plataforma puede restablecer la contraseña del dueño
+
+- **Motivo:** si el dueño olvida su contraseña, nadie dentro del negocio puede recuperarla, y el negocio queda sin administración.
+- **Alternativas evaluadas:** hacerlo por terminal, que no sirve una vez publicado; enlace por correo, que requiere un servicio de correo que aún no existe.
+- **Consecuencias:** un administrador de plataforma podría usar la temporal para entrar a un negocio. Queda auditado y el dueño pierde el acceso con su contraseña, así que se nota. Cuando exista correo, conviene reemplazarlo por un enlace al dueño.
+
+## 2026-11-02 — Reabrir una venta rechazada usa los precios actuales
+
+- **Motivo:** una venta rechazada nunca se aplicó, así que registrarla de nuevo no la duplica, y el servidor exige el precio vigente cuando hay conexión.
+- **Alternativas evaluadas:** descartarla, que perdería el rastro de un dinero ya recibido.
+- **Consecuencias:** el total puede diferir de lo que el cliente pagó si el precio cambió. La original sigue guardada hasta que la nueva queda registrada. Reabrir no deja rastro en el servidor.

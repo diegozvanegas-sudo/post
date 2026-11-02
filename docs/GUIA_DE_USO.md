@@ -83,6 +83,12 @@ El cambio se aplica al guardar, tanto en la pantalla de entrada como dentro de l
 
 Un mismo correo puede usarse en negocios distintos, pero no dos veces en el mismo.
 
+### Restablecer una contraseña olvidada
+
+En **Usuarios**, pulsa **Restablecer contraseña** y confirma. Aparece una contraseña temporal que no se vuelve a mostrar. La sesión de esa persona se cierra, y deberá cambiarla al entrar.
+
+El dueño puede hacerlo con todos, menos su propia cuenta. El administrador solo con cajeros, bodegueros y vendedores. Si el dueño olvida la suya, la restablece el administrador de plataforma desde `/plataforma`.
+
 ### Qué puede hacer cada rol
 
 | Rol | Marca y usuarios | Ver productos y precios | Editar catálogo | Ver costos | Ver y ajustar inventario | Vender y operar la caja | Descontar, anular y devolver |
@@ -173,7 +179,7 @@ Abrir la caja requiere conexión. Ábrela antes de empezar, aunque el internet s
 
 ### Registrar una venta
 
-1. Escanea el código de barras, o escribe el nombre o el SKU. Escanear otra vez el mismo producto suma uno a la cantidad.
+1. Escanea el código de barras, o escribe el nombre o el SKU. Escanear otra vez el mismo producto suma uno a la cantidad. La búsqueda muestra las existencias; sin conexión, son las de la última actualización.
 2. Ajusta la cantidad si hace falta. Un peso se escribe con coma, como `1,250`.
 3. Elige el medio de pago. Si dejas el valor vacío, se entiende que paga exacto. En efectivo, escribe lo recibido y verás el cambio.
 4. Si paga con dos medios, usa **Agregar otro medio**. Solo el efectivo puede dar cambio.
@@ -192,6 +198,13 @@ La franja superior siempre muestra si hay conexión y cuántas ventas faltan por
 - **Sin conexión no se puede:** abrir ni cerrar la caja, ver ventas, anular, devolver ni cambiar precios.
 
 Una venta hecha sin conexión siempre se acepta, porque ya se cobró. Si algo no cuadra, como un precio que cambió o falta de existencias, queda **Por revisar**.
+
+### Si el servidor rechaza una venta
+
+Aparece en **Ventas que el servidor no aceptó**, con el motivo. No cuenta en la caja ni en el inventario, y sigue guardada en el equipo.
+
+- **Reintentar:** la envía de nuevo, si ya se resolvió el problema.
+- **Reabrir:** lleva sus productos a la venta actual para registrarla otra vez, con los precios de hoy. Sale de la lista cuando la nueva queda registrada. No le cobres otra vez al cliente.
 
 ### Retiros e ingresos de efectivo
 
@@ -233,12 +246,11 @@ El modo sin conexión solo funciona con la versión compilada (`npm run build` y
 - Trasladar existencias entre bodegas.
 - Actualizar productos existentes por importación, o subir fotos de productos.
 - Cambiar la tasa de un impuesto. Desactívalo y crea otro.
-- Cambiar el rol de un usuario o restablecer una contraseña olvidada, tanto de usuarios como de administradores de plataforma.
+- Cambiar el rol de un usuario, o restablecer la contraseña de un administrador de plataforma.
 - Cambiar la contraseña de un administrador de plataforma, o consultar su auditoría, desde una pantalla.
 - Crear más sucursales, bodegas o cajas, o cambiar sus nombres.
 - Activar o desactivar funciones de un negocio desde una pantalla.
 - Consultar la auditoría desde una pantalla. Ya se registra en la base de datos.
 - Entrar por subdominio o dominio propio. Hoy se entra con el código del negocio.
-- Abrir o cerrar la caja sin conexión, o ver las existencias desde la caja.
-- Resolver desde una pantalla una venta que el servidor rechazó al sincronizar. Queda guardada y visible en ese equipo.
+- Abrir o cerrar la caja sin conexión.
 - Emitir factura electrónica.

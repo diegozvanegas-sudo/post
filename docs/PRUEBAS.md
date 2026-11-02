@@ -18,14 +18,15 @@ npm run test:navegador
 
 | Verificación | Resultado |
 |---|---|
-| `npm test` | 167 de 167 superadas |
+| `npm test` | 174 de 174 superadas |
 | `npm run typecheck` | Sin errores |
 | `npm run lint` | Sin errores ni advertencias |
 | `npm run build` | Compila |
-| Recorrido en Chrome real, sin ventana: etapa 1 | Sin fallos, repetido tras la etapa 3 |
-| Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, repetido tras la etapa 3 |
+| Recorrido en Chrome real, sin ventana: etapa 1 | Sin fallos tras la etapa 3; no repetido tras la preparación del piloto |
+| Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos tras la etapa 3; no repetido tras la preparación del piloto |
 | Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
-| Recorrido en Chrome real, sin ventana: caja | 42 de 42 comprobaciones superadas |
+| Recorrido en Chrome real, sin ventana: caja | 54 de 54 comprobaciones superadas |
+| Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas |
 
 ## Pruebas automatizadas
 
@@ -42,7 +43,7 @@ npm run test:navegador
 
 Está en [tests/navegador/](../tests/navegador/) y usa una base temporal, `pos_e2e`, que se borra al terminar. Se ejecuta con `npm run build` y luego `npm run test:navegador`, con Docker encendido y Chrome instalado. Usa el puerto 3100. No corre con `npm test`.
 
-Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja desde la copia guardada, recibo con número, supervivencia a cerrar la pestaña, servidor caído con la red activa y sincronización automática. También cubre lector, cambio, impresión, revisión, anulación, devolución parcial, cierre con el valor exacto, existencias, permisos del cajero, bloqueo del cierre con ventas pendientes y 375 px de ancho.
+Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja desde la copia guardada, recibo con número, supervivencia a cerrar la pestaña, servidor caído con la red activa y sincronización automática. También cubre lector, cambio, impresión, revisión, anulación, devolución parcial, cierre con el valor exacto, existencias, permisos del cajero, bloqueo del cierre con ventas pendientes y 375 px de ancho. Además, ventas rechazadas que se reintentan y se reabren, y restablecer contraseñas de cajero y dueño. El rechazo del servidor se simula en la prueba.
 
 ## Recorrido en navegador
 

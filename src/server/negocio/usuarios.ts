@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { puede, puedeGestionarRol, ROLES, type Rol } from "@/lib/permisos";
-import { hashContrasena, LARGO_MINIMO_CONTRASENA } from "@/server/auth/contrasena";
+import { generarContrasena, hashContrasena, LARGO_MINIMO_CONTRASENA } from "@/server/auth/contrasena";
 import type { Actor } from "@/server/auth/sesiones";
 import { registrarAuditoria } from "@/server/auditoria";
 import { conTenant } from "@/server/db/pool";
@@ -49,6 +49,36 @@ export async function crearUsuario(actor: Actor, entrada: unknown) {
     });
     return rows[0].id;
   });
+}
+
+/** Devuelve la contraseña temporal una sola vez. Cierra las sesiones del usuario y lo obliga a cambiarla. */
+export async function restablecerContrasena(actor: Actor, usuarioId: string) {
+  if (!puede(actor.usuario.rol, "usuarios:gestionar")) throw new ErrorPermiso();
+  if (!z.uuid().safeParse(usuarioId).success) throw new ErrorNegocio("Usuario no encontrado.");
+  if (usuarioId === actor.usuario.id) throw new ErrorNegocio("Para tu propia cuenta, usa el cambio de contraseña.");
+
+  const contrasenaTemporal = generarContrasena();
+  const contrasenaHash = await hashContrasena(contrasenaTemporal);
+  await conTenant(actor.tenantId, async (tx) => {
+    const { rows } = await tx.query<{ rol: Rol }>("select rol from usuarios where id = $1 for update", [usuarioId]);
+    if (!rows[0]) throw new ErrorNegocio("Usuario no encontrado.");
+    if (!puedeGestionarRol(actor.usuario.rol, rows[0].rol)) throw new ErrorPermiso();
+
+    await tx.query(
+      `update usuarios set contrasena_hash = $1, debe_cambiar_contrasena = true, intentos_fallidos = 0, bloqueado_hasta = null
+       where id = $2`,
+      [contrasenaHash, usuarioId],
+    );
+    await tx.query("delete from sesiones where usuario_id = $1", [usuarioId]);
+    await registrarAuditoria(tx, {
+      tenantId: actor.tenantId,
+      usuarioId: actor.usuario.id,
+      accion: "usuario.contrasena_restablecida",
+      entidad: "usuario",
+      entidadId: usuarioId,
+    });
+  });
+  return contrasenaTemporal;
 }
 
 export async function cambiarActivoUsuario(actor: Actor, usuarioId: string, activo: boolean) {

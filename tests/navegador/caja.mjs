@@ -210,6 +210,7 @@ await c.goto(`${BASE}/caja`);
 const cob = c.getByRole("button", { name: "Cobrar", exact: true });
 await cob.waitFor();
 const sc = c.getByLabel("Buscar o escanear un producto"); await sc.fill("gall");
+ok(/Quedan|Sin existencias/.test(await c.getByRole("button", { name: /Galletas/ }).innerText()), "la caja muestra las existencias");
 await c.getByRole("button", { name: /Galletas/ }).click();
 ok((await c.getByLabel("Descuento de Galletas").count()) === 0, "el cajero no ve descuentos");
 await c.getByLabel("Cantidad de Galletas").fill("1,250");
@@ -238,6 +239,80 @@ await c.getByRole("heading", { name: /Venta registrada/ }).waitFor();
 await c.goto(`${BASE}/caja/turno`);
 await c.getByText(/ventas por sincronizar/).waitFor();
 ok(await c.getByRole("button", { name: "Cerrar Caja 1" }).isDisabled(), "no deja cerrar con ventas por sincronizar");
+
+
+// Venta que el servidor rechaza al sincronizar: se reintenta y se reabre sin perderla
+await c.unroute("**/api/caja/ventas");
+await c.goto(`${BASE}/caja`);
+await cob.waitFor();
+await c.getByText("Todo sincronizado").waitFor({ timeout: 45000 });
+const rechazar = (r) => r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "Rechazada por la prueba" }) });
+const venderEnCola = async () => {
+  await c.route("**/api/caja/ventas", (r) => r.abort());
+  const buscar = c.getByLabel("Buscar o escanear un producto");
+  await buscar.fill("GAL"); await buscar.press("Enter"); await c.getByLabel("Cantidad de Galletas").waitFor();
+  await cob.click();
+  await c.getByRole("heading", { name: /Venta registrada/ }).waitFor();
+  await c.unroute("**/api/caja/ventas");
+  await c.route("**/api/caja/ventas", rechazar);
+  await c.getByRole("button", { name: "Nueva venta" }).click();
+  await c.getByRole("heading", { name: "Ventas que el servidor no aceptó" }).waitFor({ timeout: 45000 });
+  await c.unroute("**/api/caja/ventas");
+};
+await venderEnCola();
+ok((await c.getByText("Rechazada por la prueba").count()) === 1, "una venta rechazada queda visible con su motivo");
+await c.reload();
+await c.getByRole("heading", { name: "Ventas que el servidor no aceptó" }).waitFor();
+ok(true, "la venta rechazada sobrevive a recargar");
+await c.getByRole("button", { name: /Reintentar venta/ }).click();
+await c.getByRole("heading", { name: "Ventas que el servidor no aceptó" }).waitFor({ state: "detached", timeout: 30000 });
+await c.getByText("Todo sincronizado").waitFor({ timeout: 30000 });
+ok(true, "reintentar la envía cuando el problema se resolvió");
+await venderEnCola();
+await c.getByRole("button", { name: /Reabrir venta/ }).click();
+await c.getByLabel("Cantidad de Galletas").waitFor();
+ok((await c.getByText("reabierta en la venta actual").count()) === 1, "reabrir lleva los productos a la venta actual sin borrar la original");
+await cob.click();
+await c.getByRole("heading", { name: /Venta registrada/ }).waitFor();
+await c.getByRole("button", { name: "Nueva venta" }).click();
+await cob.waitFor();
+await c.getByText("Todo sincronizado").waitFor({ timeout: 30000 });
+ok((await c.getByRole("heading", { name: "Ventas que el servidor no aceptó" }).count()) === 0, "al cobrarla de nuevo sale de la lista de rechazadas");
+
+// Restablecer contraseñas
+const cu = await b.newContext({ viewport: { width: 1100, height: 900 } });
+const u = await pagina(cu);
+await entrar(u, "dueno@e2e.prueba");
+await u.goto(`${BASE}/configuracion/usuarios`);
+await u.getByRole("button", { name: "Restablecer contraseña de Cajero" }).click();
+await u.getByRole("button", { name: "Confirmar restablecer contraseña de Cajero" }).click();
+const temporal = await u.locator("p.font-mono").innerText();
+ok(temporal.length >= 12, "el dueño restablece la contraseña del cajero y la ve una vez");
+await u.reload();
+ok(!(await u.content()).includes(temporal), "al recargar, la contraseña temporal ya no aparece");
+await c.goto(`${BASE}/panel`);
+ok(new URL(c.url()).pathname === "/ingresar", "restablecer cierra la sesión del cajero");
+await c.goto(`${BASE}/ingresar/caja-e2e`);
+await c.getByLabel("Correo").fill("cajero@e2e.prueba");
+await c.getByLabel("Contraseña").fill(temporal);
+await c.getByRole("button", { name: "Ingresar" }).click();
+await c.waitForURL("**/cambiar-contrasena");
+ok(true, "con la temporal, el cajero debe cambiarla antes de seguir");
+
+const ca = await b.newContext({ viewport: { width: 1100, height: 900 } });
+const a = await pagina(ca);
+await a.goto(`${BASE}/plataforma/ingresar`);
+await a.getByLabel("Correo").fill("admin@e2e.prueba");
+await a.getByLabel("Contraseña").fill(clave);
+await a.getByRole("button", { name: "Ingresar" }).click();
+await a.waitForURL("**/plataforma");
+await a.getByRole("button", { name: /^Restablecer contraseña de el dueño/ }).click();
+await a.getByRole("button", { name: /^Confirmar restablecer/ }).click();
+const deDueno = await a.locator("p.font-mono").innerText();
+ok(deDueno.startsWith("dueno@e2e.prueba: "), "la plataforma restablece la contraseña del dueño");
+await a.screenshot({ path: `${DIR}/plataforma-restablecer.png`, fullPage: true });
+await u.goto(`${BASE}/panel`);
+ok(new URL(u.url()).pathname === "/ingresar", "y eso cierra la sesión del dueño");
 
 const anon = await (await b.newContext()).request.get(`${BASE}/api/caja/datos`);
 ok(anon.status() === 401, "la ruta de datos exige sesión");

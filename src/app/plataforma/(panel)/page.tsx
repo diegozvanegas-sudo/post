@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigirAdministrador } from "@/server/plataforma/contexto";
 import { listarNegocios } from "@/server/plataforma/negocios";
-import { BotonEstadoNegocio, FormularioNegocio } from "./formularios";
+import { BotonEstadoNegocio, FormularioNegocio, RestablecerDueno } from "./formularios";
 
 const NOMBRE_PERFIL = { tienda: "Tienda", distribuidora: "Distribuidora", personalizado: "Personalizado" };
 const FECHA = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "America/Bogota" });
@@ -48,7 +48,10 @@ export default async function PaginaPlataforma({ searchParams }: Props) {
                   <td className="p-2">{NOMBRE_PERFIL[n.perfil]}</td>
                   <td className="p-2 whitespace-nowrap">{FECHA.format(n.creado_en)}</td>
                   <td className="p-2">{n.activo ? "Activo" : "Inactivo"}</td>
-                  <td className="p-2"><BotonEstadoNegocio id={n.id} nombre={n.nombre} activo={n.activo} /></td>
+                  <td className="space-y-2 p-2">
+                    <BotonEstadoNegocio id={n.id} nombre={n.nombre} activo={n.activo} />
+                    <RestablecerDueno id={n.id} nombre={n.nombre} />
+                  </td>
                 </tr>
               ))}
             </tbody>
