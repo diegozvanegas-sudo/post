@@ -17,6 +17,8 @@
 - Importación de catálogo por CSV, con revisión previa y aplicación todo o nada.
 - Inventario por movimientos: ajustes con motivo, historial y existencias bajas.
 - Costos visibles solo para dueño y administrador.
+- Administración de plataforma en `/plataforma`: crear, buscar, activar y desactivar negocios.
+- Cambio obligatorio de la contraseña temporal del dueño.
 
 ## Entorno
 
@@ -39,6 +41,8 @@
 - Pruebas de interfaz automatizadas en el repositorio. Es la prioridad, porque ya detectaron un error grave.
 - Traslados entre bodegas y actualización de productos por importación.
 - Fotos de productos.
+- Doble factor y restablecimiento de contraseña para administradores de plataforma.
+- Pantalla para consultar la auditoría de plataforma.
 - Los puntos de "Pendiente antes de producción" en [SEGURIDAD.md](SEGURIDAD.md).
 
 ## Problemas conocidos

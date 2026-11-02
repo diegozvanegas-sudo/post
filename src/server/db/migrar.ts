@@ -5,21 +5,23 @@ import { Client, escapeLiteral } from "pg";
 
 const CARPETA = path.join(process.cwd(), "db", "migrations");
 
-async function asegurarRolApp(admin: Client, contrasena: string) {
-  const { rowCount } = await admin.query("select 1 from pg_roles where rolname = 'pos_app'");
+async function asegurarRol(admin: Client, rol: "pos_app" | "pos_plataforma", url: string) {
+  const contrasena = decodeURIComponent(new URL(url).password);
+  const { rowCount } = await admin.query("select 1 from pg_roles where rolname = $1", [rol]);
   const verbo = rowCount ? "alter" : "create";
   await admin.query(
-    `${verbo} role pos_app login nosuperuser nocreatedb nocreaterole nobypassrls password ${escapeLiteral(contrasena)}`,
+    `${verbo} role ${rol} login nosuperuser nocreatedb nocreaterole nobypassrls password ${escapeLiteral(contrasena)}`,
   );
 }
 
 /** Aplica en orden las migraciones pendientes y detecta si alguna ya aplicada cambió. */
-export async function aplicarMigraciones(adminUrl: string, appUrl: string) {
+export async function aplicarMigraciones(adminUrl: string, appUrl: string, plataformaUrl: string) {
   const admin = new Client({ connectionString: adminUrl });
   await admin.connect();
   const aplicadas: string[] = [];
   try {
-    await asegurarRolApp(admin, decodeURIComponent(new URL(appUrl).password));
+    await asegurarRol(admin, "pos_app", appUrl);
+    await asegurarRol(admin, "pos_plataforma", plataformaUrl);
     await admin.query(`create table if not exists schema_migraciones (
       nombre text primary key,
       checksum text not null,

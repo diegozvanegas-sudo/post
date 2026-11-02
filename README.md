@@ -2,7 +2,7 @@
 
 Punto de venta en la nube para tiendas y distribuidoras. Una sola aplicación atiende a muchos negocios, cada uno con su marca, sus datos aislados y sus funciones.
 
-**Estado:** etapas 1 y 2 terminadas (negocios, usuarios, marca, productos e inventario). Todavía no se pueden registrar ventas. El detalle está en [docs/ESTADO_PROYECTO.md](docs/ESTADO_PROYECTO.md).
+**Estado:** etapas 1 y 2 terminadas (negocios, usuarios, marca, productos e inventario), con administración de plataforma. Todavía no se pueden registrar ventas. El detalle está en [docs/ESTADO_PROYECTO.md](docs/ESTADO_PROYECTO.md).
 
 ## Qué necesitas
 
@@ -18,7 +18,7 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Abre `.env` y reemplaza las contraseñas de ejemplo. `POS_DB_ADMIN_PASSWORD` debe coincidir con la clave que aparece en `DATABASE_ADMIN_URL`. Usa solo letras y números.
+Abre `.env` y reemplaza las contraseñas de ejemplo por tres claves distintas. `POS_DB_ADMIN_PASSWORD` debe coincidir con la clave que aparece en `DATABASE_ADMIN_URL`. Usa solo letras y números.
 
 ```powershell
 npm run db:subir
@@ -26,7 +26,7 @@ npm run db:migrar
 npm run demo
 ```
 
-`npm run demo` crea dos negocios de prueba y guarda sus accesos en `.demo-credenciales.txt`, un archivo que no se sube a Git.
+`npm run demo` crea dos negocios de prueba y un administrador de plataforma, y guarda sus accesos en `.demo-credenciales.txt`, un archivo que no se sube a Git.
 
 ## Uso diario
 
@@ -36,6 +36,8 @@ npm run dev
 ```
 
 Abre <http://localhost:3000>, escribe el código del negocio (por ejemplo `prueba-tienda`) y entra con los datos de `.demo-credenciales.txt`.
+
+Para crear y gestionar negocios, abre <http://localhost:3000/plataforma>.
 
 Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://localhost:3100>.
 
@@ -47,8 +49,9 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm run build` y `npm start` | Compila e inicia la versión de producción |
 | `npm run db:subir` / `npm run db:bajar` | Enciende o apaga la base de datos, sin borrar datos |
 | `npm run db:migrar` | Aplica los cambios pendientes de la base. Ejecútalo después de actualizar el código |
-| `npm run negocio:crear -- ...` | Crea un negocio real (ver la [guía de uso](docs/GUIA_DE_USO.md)) |
-| `npm run demo` | Crea los negocios de prueba |
+| `npm run plataforma:crear-admin -- ...` | Crea un administrador de plataforma (ver la [guía de uso](docs/GUIA_DE_USO.md)) |
+| `npm run negocio:crear -- ...` | Crea un negocio por terminal, como respaldo de `/plataforma` |
+| `npm run demo` | Crea los negocios y el administrador de prueba |
 | `npm test` | Ejecuta las pruebas, en una base aparte llamada `pos_test` |
 | `npm run typecheck` / `npm run lint` | Revisan tipos y estilo del código |
 
@@ -69,7 +72,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 
 | Síntoma | Solución |
 |---|---|
-| `Falta POS_DB_ADMIN_PASSWORD` o `Faltan DATABASE_...` | Crea el archivo `.env` como se indica arriba |
+| `Falta POS_DB_ADMIN_PASSWORD` o `Faltan DATABASE_...` | Crea el archivo `.env` como se indica arriba. Si ya lo tenías, agrega las variables nuevas de `.env.example` |
 | Error de conexión a Docker o `ECONNREFUSED 127.0.0.1:55432` | Abre Docker Desktop y ejecuta `npm run db:subir` |
 | `password authentication failed` | Cambiaste las claves de `.env` después de crear la base. Vuelve a las anteriores o reinicia la base, como se indica abajo |
 | `Cannot find native binding` | Borra `node_modules` y `package-lock.json`, y ejecuta `npm install` |

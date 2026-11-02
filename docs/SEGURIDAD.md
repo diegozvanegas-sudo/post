@@ -3,7 +3,7 @@
 ## Credenciales
 
 - Todo secreto vive en `.env`, que Git ignora. `.env.example` solo trae valores de muestra.
-- `.demo-credenciales.txt` guarda accesos de prueba locales y Git también lo ignora.
+- `.demo-credenciales.txt` guarda accesos de prueba locales, incluido un administrador de plataforma de prueba, que no debe existir en producción, y Git también lo ignora.
 - La base solo escucha en `127.0.0.1:55432`, no en la red.
 - `DATABASE_ADMIN_URL` no debe estar disponible para la aplicación desplegada, salvo que se necesite para migrar o crear negocios.
 
@@ -19,6 +19,15 @@ Hay varias capas, de modo que un error en una no expone datos:
 6. Una prueba falla si una tabla con `tenant_id` queda sin políticas.
 
 **Nunca conectes la aplicación con `pos_admin`:** un superusuario se salta las políticas.
+
+## Administración de plataforma
+
+- Los administradores solo se crean por terminal. No hay registro desde la web.
+- `/plataforma` usa el rol `pos_plataforma`, que no puede leer usuarios, marca, productos, costos ni ventas. Las pruebas lo verifican tabla por tabla.
+- Solo `pos_plataforma` puede ejecutar `crear_negocio`; `pos_app` no.
+- La contraseña temporal se genera en el servidor, se muestra una vez y no se guarda en texto plano ni en la auditoría.
+- Creaciones, activaciones, desactivaciones, entradas, salidas y bloqueos quedan en `auditoria_plataforma`, que no se puede modificar ni borrar desde la aplicación.
+- **Falta doble factor.** Es necesario antes de publicar, porque esta cuenta controla el acceso de todos los negocios.
 
 ## Cuentas y sesiones
 
@@ -45,8 +54,10 @@ Las entradas pasan por Zod en el servidor y el SQL siempre es parametrizado. La 
 ## Pendiente antes de producción
 
 - Revisar los avisos de `npm audit` en dependencias de desarrollo. `npm audit --omit=dev` reporta 0 vulnerabilidades en lo que se despliega (2026-11-01).
+- Añadir doble factor a los administradores de plataforma.
+- No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
 - Añadir encabezados de seguridad (CSP y otros).
 - Limitar intentos por dirección IP. Hoy el límite es por cuenta, así que se puede bloquear a alguien a propósito conociendo su correo.
-- Restablecer contraseñas de forma segura, y obligar a cambiar la contraseña inicial.
+- Restablecer contraseñas de forma segura, y obligar a cambiar la contraseña inicial de los usuarios creados por un dueño o administrador. Hoy solo se obliga al dueño de un negocio nuevo.
 - Definir respaldos y su restauración, y una política de retención de datos personales conforme a la ley colombiana.
 - Borrar periódicamente sesiones vencidas. Hoy solo se limpian cuando ese usuario vuelve a entrar.

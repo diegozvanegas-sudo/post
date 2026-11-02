@@ -1,5 +1,18 @@
 # Cambios
 
+## 2026-11-01 — Administración de plataforma
+
+**Añadido**
+
+- Pantallas en `/plataforma` para crear, buscar, activar y desactivar negocios.
+- Administradores de plataforma, creados por terminal con `plataforma:crear-admin`.
+- Rol de base de datos `pos_plataforma` y variable `DATABASE_PLATAFORMA_URL`.
+- Contraseña temporal con cambio obligatorio para el dueño de un negocio nuevo.
+
+**Cambiado**
+
+- Crear un negocio ahora pasa por la función `crear_negocio`. La migración `0003_plataforma.sql` es necesaria: ejecuta `npm run db:migrar`.
+
 ## 2026-11-01 — Etapa 2: catálogo e inventario
 
 **Añadido**

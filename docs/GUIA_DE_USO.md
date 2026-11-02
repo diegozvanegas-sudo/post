@@ -2,24 +2,52 @@
 
 Cubre lo que existe hoy (etapas 1 y 2). Se actualiza con cada módulo nuevo. Para instalar el sistema, consulta el [README](../README.md).
 
-## Crear un negocio nuevo
+## Administrar la plataforma
 
-Lo hace la plataforma (tú), desde la terminal. Todavía no hay registro público ni pantalla para esto.
+El administrador de plataforma crea y gestiona negocios. Es distinto del rol Administrador de cada negocio, que solo ve el suyo.
+
+### Crear tu cuenta de administrador
+
+Se hace por terminal, para que nadie pueda registrarse como administrador desde internet:
+
+```powershell
+npm run plataforma:crear-admin -- --nombre "Tu Nombre" --email tu@correo.com
+```
+
+El comando muestra la contraseña **una sola vez**. Guárdala en un gestor de contraseñas. Si la pierdes, todavía no hay forma de restablecerla desde el sistema.
+
+### Entrar
+
+Abre `/plataforma`. La sesión dura 8 horas, y tras 5 contraseñas incorrectas seguidas la cuenta se bloquea 15 minutos.
+
+### Crear un negocio
+
+1. En **Crear negocio**, escribe el nombre, el código de entrada, el perfil y los datos del dueño.
+2. Usa **Crear negocio**. Queda con una sucursal, una bodega, una caja, los impuestos iniciales y la marca por defecto.
+3. Copia los datos de acceso. La contraseña temporal **solo se muestra esa vez**.
+4. Entrégaselos al dueño por un medio seguro.
+
+El código no se puede cambiar desde la aplicación. El perfil define las funciones iniciales del negocio.
+
+### Primer ingreso del dueño
+
+Al entrar con la contraseña temporal, el sistema le pide cambiarla. No puede usar ninguna otra pantalla hasta hacerlo.
+
+### Activar o desactivar un negocio
+
+Usa **Desactivar** en la lista. Sus usuarios quedan fuera de inmediato y su página de entrada deja de mostrarse, pero sus datos se conservan. **Activar** les devuelve el acceso.
+
+### Qué no ve el administrador de plataforma
+
+Ve nombre, código, perfil, fecha y estado de cada negocio. No puede ver sus usuarios, productos, costos ni ventas.
+
+### Crear un negocio por terminal
+
+Queda como respaldo, y requiere la conexión de administrador de la base:
 
 ```powershell
 npm run negocio:crear -- --nombre "Tienda Don Pepe" --codigo tienda-don-pepe --perfil tienda --dueno-nombre "José Pérez" --dueno-email jose@ejemplo.com
 ```
-
-| Dato | Significado |
-|---|---|
-| `--nombre` | Nombre visible del negocio |
-| `--codigo` | Código de entrada. Solo minúsculas, números y guiones. No se puede cambiar desde la aplicación |
-| `--perfil` | `tienda`, `distribuidora` o `personalizado`. Define las funciones iniciales |
-| `--dueno-nombre`, `--dueno-email` | Datos de la primera cuenta, con rol Dueño |
-
-El comando muestra una contraseña generada **una sola vez**. Entrégasela al dueño por un medio seguro.
-
-El negocio queda con una sucursal (Principal), una bodega (Bodega principal), una caja (Caja 1) y la marca por defecto.
 
 ## Entrar y salir
 
@@ -28,6 +56,8 @@ El negocio queda con una sucursal (Principal), una bodega (Bodega principal), un
 3. Para salir, usa **Salir**, arriba a la derecha.
 
 La sesión dura 7 días. Tras 5 contraseñas incorrectas seguidas, la cuenta se bloquea 15 minutos.
+
+Para cambiar tu contraseña, abre `/cambiar-contrasena`. Tus sesiones en otros dispositivos se cierran.
 
 ## Cambiar la marca del negocio
 
@@ -136,7 +166,8 @@ Una salida mayor que la existencia de esa bodega se rechaza.
 - Trasladar existencias entre bodegas.
 - Actualizar productos existentes por importación, o subir fotos de productos.
 - Cambiar la tasa de un impuesto. Desactívalo y crea otro.
-- Cambiar el rol de un usuario o restablecer una contraseña olvidada.
+- Cambiar el rol de un usuario o restablecer una contraseña olvidada, tanto de usuarios como de administradores de plataforma.
+- Cambiar la contraseña de un administrador de plataforma, o consultar su auditoría, desde una pantalla.
 - Crear más sucursales, bodegas o cajas, o cambiar sus nombres.
 - Activar o desactivar funciones de un negocio desde una pantalla.
 - Consultar la auditoría desde una pantalla. Ya se registra en la base de datos.

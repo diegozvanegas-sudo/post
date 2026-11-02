@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
 import type { FuncionesActivas, Perfil } from "@/lib/funciones";
 import { normalizarMarca, type Marca } from "@/lib/marca";
 import type { Rol } from "@/lib/permisos";
 import { registrarAuditoria } from "@/server/auditoria";
 import { conTenant, obtenerPool } from "@/server/db/pool";
-import { hashContrasena, verificarContrasena } from "./contrasena";
+import { ErrorNegocio } from "@/server/errores";
+import { hashContrasena, LARGO_MINIMO_CONTRASENA, verificarContrasena } from "./contrasena";
 
 export const DURACION_SESION_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_INTENTOS = 5;
@@ -15,7 +17,7 @@ const hashFicticio = hashContrasena(randomBytes(16).toString("hex"));
 
 export type Contexto = {
   tenantId: string;
-  usuario: { id: string; nombre: string; email: string; rol: Rol };
+  usuario: { id: string; nombre: string; email: string; rol: Rol; debeCambiarContrasena: boolean };
   negocio: { nombre: string; slug: string; perfil: Perfil; funciones: FuncionesActivas; marca: Marca };
 };
 
@@ -114,8 +116,8 @@ export async function validarSesion(token: string): Promise<Contexto | null> {
   if (!sesion) return null;
 
   return conTenant(sesion.tenant_id, async (tx) => {
-    const usuario = await tx.query<{ id: string; nombre: string; email: string; rol: Rol }>(
-      "select id, nombre, email, rol from usuarios where id = $1",
+    const usuario = await tx.query<Contexto["usuario"]>(
+      `select id, nombre, email, rol, debe_cambiar_contrasena as "debeCambiarContrasena" from usuarios where id = $1`,
       [sesion.usuario_id],
     );
     const negocio = await tx.query<{
@@ -130,6 +132,44 @@ export async function validarSesion(token: string): Promise<Contexto | null> {
       usuario: usuario.rows[0],
       negocio: { ...negocio.rows[0], marca: normalizarMarca(negocio.rows[0].marca) },
     };
+  });
+}
+
+const cambioSchema = z.object({
+  actual: z.string(),
+  nueva: z.string().min(LARGO_MINIMO_CONTRASENA, `La contraseña nueva debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres`).max(200),
+  confirmacion: z.string(),
+});
+
+/** Conserva la sesión con la que se hizo el cambio y cierra las demás. */
+export async function cambiarContrasena(actor: Actor, token: string, entrada: unknown) {
+  const resultado = cambioSchema.safeParse(entrada);
+  if (!resultado.success) throw new ErrorNegocio(resultado.error.issues[0].message);
+  const { actual, nueva, confirmacion } = resultado.data;
+  if (nueva !== confirmacion) throw new ErrorNegocio("Las contraseñas nuevas no coinciden.");
+  if (nueva === actual) throw new ErrorNegocio("La contraseña nueva debe ser distinta de la actual.");
+
+  const nuevoHash = await hashContrasena(nueva);
+  await conTenant(actor.tenantId, async (tx) => {
+    const { rows } = await tx.query<{ contrasena_hash: string }>(
+      "select contrasena_hash from usuarios where id = $1 for update",
+      [actor.usuario.id],
+    );
+    if (!rows[0] || !(await verificarContrasena(actual, rows[0].contrasena_hash))) {
+      throw new ErrorNegocio("La contraseña actual no es correcta.");
+    }
+    await tx.query("update usuarios set contrasena_hash = $1, debe_cambiar_contrasena = false where id = $2", [
+      nuevoHash,
+      actor.usuario.id,
+    ]);
+    await tx.query("delete from sesiones where usuario_id = $1 and token_hash <> $2", [actor.usuario.id, hashToken(token)]);
+    await registrarAuditoria(tx, {
+      tenantId: actor.tenantId,
+      usuarioId: actor.usuario.id,
+      accion: "contrasena.cambiada",
+      entidad: "usuario",
+      entidadId: actor.usuario.id,
+    });
   });
 }
 

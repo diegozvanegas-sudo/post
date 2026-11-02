@@ -83,3 +83,15 @@
 - **Motivo:** el piloto es una tienda con una sola bodega, y aún no hay pantalla para crear otras.
 - **Alternativas evaluadas:** construirlos ahora.
 - **Consecuencias:** se añadirán cuando se pueda crear más de una bodega.
+
+## 2026-11-01 — Administrador de plataforma separado, con su propio rol de base de datos
+
+- **Motivo:** crear negocios requiere un usuario por encima de todos, pero la web no debe tener una conexión que pueda leer cualquier negocio.
+- **Alternativas evaluadas:** usar la conexión `pos_admin` desde la web, que expondría todos los negocios ante un fallo; ampliar el rol Administrador de cada negocio, que rompería el aislamiento.
+- **Consecuencias:** hay una tercera conexión, `DATABASE_PLATAFORMA_URL`. Crear negocios pasa por la función `crear_negocio`. Dar soporte dentro de un negocio requerirá una función aparte y auditada.
+
+## 2026-11-01 — Contraseña temporal para el dueño de un negocio nuevo
+
+- **Motivo:** quien crea el negocio no debe conocer la contraseña definitiva del dueño.
+- **Alternativas evaluadas:** enlace de activación por correo, que requiere un servicio de correo que aún no existe.
+- **Consecuencias:** hay que entregar la contraseña por un medio seguro. Los negocios creados por terminal también la exigen, salvo los de `npm run demo`. Las cuentas existentes no cambian.

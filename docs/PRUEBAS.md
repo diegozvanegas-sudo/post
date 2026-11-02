@@ -17,12 +17,13 @@ npm run build
 
 | Verificación | Resultado |
 |---|---|
-| `npm test` | 89 de 89 superadas |
+| `npm test` | 121 de 121 superadas |
 | `npm run typecheck` | Sin errores |
 | `npm run lint` | Sin errores ni advertencias |
 | `npm run build` | Compila |
 | Recorrido en Chrome real, sin ventana: etapa 1 | 26 de 26 comprobaciones superadas |
 | Recorrido en Chrome real, sin ventana: etapa 2 | 37 de 37 comprobaciones superadas |
+| Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 comprobaciones superadas |
 
 ## Pruebas automatizadas
 
@@ -32,6 +33,7 @@ npm run build
 | [tests/sesiones.test.ts](../tests/sesiones.test.ts) | Entrada, rechazo, entrada por otro negocio, bloqueo, vencimiento, cierre, usuarios y negocios desactivados |
 | [tests/negocio.test.ts](../tests/negocio.test.ts) | Creación de negocios, marca, contraste, intentos de inyección, permisos, usuarios y auditoría |
 | [tests/catalogo.test.ts](../tests/catalogo.test.ts) | Decimales exactos, CSV, productos, variantes, permisos y costos, movimientos, salidas simultáneas, reintentos e importación todo o nada |
+| [tests/plataforma.test.ts](../tests/plataforma.test.ts) | Separación entre roles y sesiones, creación todo o nada, desactivación inmediata, contraseña temporal y cambio de contraseña |
 
 ## Recorrido en navegador
 
@@ -54,6 +56,16 @@ En la etapa 2:
 - La distribuidora no ve ni abre productos de la tienda.
 - El cajero ve precios, pero los costos no llegan a su navegador, y no entra a edición ni a inventario.
 - Sin desbordes a 375 px y sin errores en la consola.
+
+En la administración de plataforma:
+
+- Un dueño con sesión no entra a `/plataforma`, y una sesión de plataforma no abre un negocio.
+- Cookie `httpOnly`, `Strict`, limitada a `/plataforma` y de 8 horas.
+- Crear un negocio, con código repetido rechazado, y contraseña temporal que no reaparece al recargar.
+- El dueño no puede abrir ninguna pantalla hasta cambiarla, y luego usa su panel.
+- Desactivar y reactivar un negocio con efecto inmediato.
+
+Los recorridos de las etapas 1 y 2 no se repitieron después de este cambio. Su cobertura de servicios sí, con `npm test`.
 
 Estos recorridos encontraron errores que las pruebas de servicio no veían, todos corregidos:
 

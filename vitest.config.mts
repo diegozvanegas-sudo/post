@@ -20,6 +20,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: haciaBaseDePrueba(process.env.DATABASE_URL),
       DATABASE_ADMIN_URL: haciaBaseDePrueba(process.env.DATABASE_ADMIN_URL),
+      DATABASE_PLATAFORMA_URL: haciaBaseDePrueba(process.env.DATABASE_PLATAFORMA_URL),
     },
   },
 });

@@ -20,9 +20,9 @@ src/lib/                Reglas puras, sin base de datos: marca, permisos, funcio
 src/server/db/          Conexión, conTenant, conAdmin, migrador
 src/server/auth/        Contraseñas, sesiones y contexto de la petición
 src/server/negocio/     Servicios de cada negocio: marca, usuarios, estructura, catálogo, inventario, importación
-src/server/plataforma/  Tareas de plataforma: crear negocios
+src/server/plataforma/  Administración de plataforma: sesiones, contexto y gestión de negocios
 src/server/auditoria.ts Registro de auditoría
-src/app/                Pantallas (ingresar y, dentro de (app), panel y configuración)
+src/app/                Pantallas: ingresar, cambiar-contrasena, plataforma y, dentro de (app), las de cada negocio
 src/app/acciones/       Server Actions: conectan los formularios con los servicios
 tests/                  Pruebas contra la base pos_test
 ```
@@ -40,14 +40,29 @@ Formulario → Server Action → exigirContexto() → Servicio → conTenant() �
 3. `conTenant` abre una transacción y fija `app.tenant_id` solo para esa transacción.
 4. Las políticas de PostgreSQL filtran cada fila por ese negocio.
 
-## Dos roles de base de datos
+## Tres roles de base de datos
 
 | Rol | Quién lo usa | Alcance |
 |---|---|---|
 | `pos_app` | La aplicación (`DATABASE_URL`) | Sin privilegios y sujeto a las políticas |
-| `pos_admin` | Migraciones y creación de negocios (`DATABASE_ADMIN_URL`) | Superusuario; nunca se usa al atender a un usuario |
+| `pos_plataforma` | Pantallas de `/plataforma` (`DATABASE_PLATAFORMA_URL`) | Lee datos generales de los negocios y cambia su estado. No puede leer sus datos internos |
+| `pos_admin` | Migraciones y comandos de terminal (`DATABASE_ADMIN_URL`) | Superusuario; nunca se usa al atender a un usuario |
 
 Antes de iniciar sesión todavía no se conoce el negocio, así que `pos_app` solo dispone de dos funciones controladas: `marca_publica(slug)` y `sesion_por_token(hash)`.
+
+`pos_plataforma` crea negocios únicamente mediante la función `crear_negocio`, que hace todo o nada. No tiene permisos directos sobre las tablas que esa función llena.
+
+## Dos tipos de sesión
+
+| | Negocio | Plataforma |
+|---|---|---|
+| Cookie | `pos_sesion` | `pos_plataforma_sesion`, limitada a `/plataforma` |
+| Duración | 7 días | 8 horas |
+| Tablas | `usuarios`, `sesiones` | `administradores_plataforma`, `sesiones_plataforma` |
+| Control | `exigirContexto` | `exigirAdministrador` |
+| Auditoría | `auditoria` | `auditoria_plataforma` |
+
+Un token de un tipo no sirve en el otro. `exigirContexto` también envía a `/cambiar-contrasena` a quien tenga `debe_cambiar_contrasena`, así que cubre pantallas y acciones.
 
 ## Modelo de datos actual
 

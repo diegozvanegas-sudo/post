@@ -2,7 +2,7 @@ import { Client, Pool, type PoolClient } from "pg";
 
 export type Tx = PoolClient | Client;
 
-const global_ = globalThis as unknown as { poolPos?: Pool };
+const global_ = globalThis as unknown as { poolPos?: Pool; poolPlataforma?: Pool };
 
 export function obtenerPool() {
   if (!global_.poolPos) {
@@ -15,7 +15,9 @@ export function obtenerPool() {
 
 export async function cerrarPool() {
   await global_.poolPos?.end();
+  await global_.poolPlataforma?.end();
   global_.poolPos = undefined;
+  global_.poolPlataforma = undefined;
 }
 
 async function enTransaccion<T>(cliente: Tx, fn: (tx: Tx) => Promise<T>) {
@@ -43,7 +45,22 @@ export async function conTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>)
   }
 }
 
-/** Solo para tareas de plataforma, como crear negocios. Nunca se usa en una petición de un usuario. */
+/** Para las pantallas de /plataforma. Este rol gestiona negocios, pero no puede leer sus datos. */
+export async function conPlataforma<T>(fn: (tx: Tx) => Promise<T>) {
+  if (!global_.poolPlataforma) {
+    const connectionString = process.env.DATABASE_PLATAFORMA_URL;
+    if (!connectionString) throw new Error("Falta la variable de entorno DATABASE_PLATAFORMA_URL");
+    global_.poolPlataforma = new Pool({ connectionString, max: 3 });
+  }
+  const cliente = await global_.poolPlataforma.connect();
+  try {
+    return await enTransaccion(cliente, fn);
+  } finally {
+    cliente.release();
+  }
+}
+
+/** Solo para la terminal y las pruebas. Nunca se usa en una petición de un usuario. */
 export async function conAdmin<T>(fn: (tx: Tx) => Promise<T>) {
   const connectionString = process.env.DATABASE_ADMIN_URL;
   if (!connectionString) throw new Error("Falta la variable de entorno DATABASE_ADMIN_URL");

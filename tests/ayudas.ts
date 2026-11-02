@@ -14,6 +14,7 @@ export async function negocioDePrueba(perfil: Perfil = "tienda") {
     slug,
     perfil,
     dueno: { nombre: "Dueño", email, contrasena: CONTRASENA },
+    debeCambiarContrasena: false,
   });
   return { tenantId, duenoId, slug, email };
 }

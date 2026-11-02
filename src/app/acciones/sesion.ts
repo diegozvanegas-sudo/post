@@ -2,8 +2,9 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { COOKIE_SESION } from "@/server/auth/contexto";
-import { cerrarSesion, iniciarSesion } from "@/server/auth/sesiones";
+import { COOKIE_SESION, obtenerContexto } from "@/server/auth/contexto";
+import { cambiarContrasena, cerrarSesion, iniciarSesion } from "@/server/auth/sesiones";
+import { ErrorNegocio } from "@/server/errores";
 
 export type EstadoIngreso = { error?: string };
 
@@ -34,6 +35,19 @@ export async function ingresarAccion(slug: string, _previo: EstadoIngreso, formu
     path: "/",
     expires: sesion.expiraEn,
   });
+  redirect("/panel");
+}
+
+export async function cambiarContrasenaAccion(_previo: EstadoIngreso, formulario: FormData): Promise<EstadoIngreso> {
+  const contexto = await obtenerContexto();
+  const token = (await cookies()).get(COOKIE_SESION)?.value;
+  if (!contexto || !token) redirect("/ingresar");
+  try {
+    await cambiarContrasena(contexto, token, Object.fromEntries(formulario));
+  } catch (error) {
+    if (error instanceof ErrorNegocio) return { error: error.message };
+    throw error;
+  }
   redirect("/panel");
 }
 

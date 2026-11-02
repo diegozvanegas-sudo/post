@@ -13,5 +13,7 @@ export const obtenerContexto = cache(async () => {
 export async function exigirContexto() {
   const contexto = await obtenerContexto();
   if (!contexto) redirect("/ingresar");
+  // Se aplica aquí para cubrir tanto las pantallas como las acciones.
+  if (contexto.usuario.debeCambiarContrasena) redirect("/cambiar-contrasena");
   return contexto;
 }
