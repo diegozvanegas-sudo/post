@@ -17,6 +17,8 @@ import { registrarAjuste } from "@/server/negocio/inventario";
 import { obtenerEstructura } from "@/server/negocio/estructura";
 import {
   anularVenta,
+  cambiarProductos,
+  datosCambio,
   devolverVenta,
   guardarConfiguracionVentas,
   listarVentas,
@@ -740,6 +742,145 @@ describe("devoluciones del cajero", () => {
     await guardarConfiguracionVentas(b.dueno, { cajeroDevuelve: true });
     const v = await vendida(a);
     await expect(devolverVenta(b.cajero, v.id, pedido(v.lineaId))).rejects.toThrow(/no encontrada/);
+  });
+});
+
+describe("cambio de producto", () => {
+  // La venta original: 2 Galletas por 2380, pagadas con 5000 en efectivo y 2620 de cambio.
+  async function conVenta() {
+    const e = await escenario();
+    const impuestos = await listarImpuestos(e.dueno);
+    const { bodegas } = await obtenerEstructura({ tenantId: e.tenantId });
+    const cargador = await crearProducto(e.dueno, {
+      nombre: "Cargador",
+      categoriaId: "",
+      impuestoId: impuestos.find((i) => i.nombre === "IVA 19%")!.id,
+      unidad: "unidad",
+      controlaInventario: "on",
+      nombreVariante: "",
+      sku: "",
+      codigoBarras: "",
+      precio: "5000",
+      costo: "3000",
+      stockMinimo: "",
+    });
+    await registrarAjuste(e.dueno, { operacionId: randomUUID(), bodegaId: bodegas[0].id, varianteId: cargador!.varianteId, direccion: "entrada", cantidad: "5", motivo: "Inicial" });
+    const original = e.venta();
+    await registrarVenta(e.cajero, original);
+    const lineaId = (await obtenerVenta(e.dueno, original.id))!.lineas[0].id;
+    const varios = (await obtenerDatosCaja(e.cajero)).catalogo.find((p) => p.precio_libre)!;
+    const lleva = {
+      cargador: [{ varianteId: cargador!.varianteId, cantidad: "1", precio: "5000", descuento: "0", tasa: "19" }],
+      varios: (precio: string) => [{ varianteId: varios.variante_id, cantidad: "1", precio, descuento: "0", tasa: "19", nota: "Pila" }],
+    };
+    const cambio = (cantidad: string, lineas: unknown[], pagos: unknown[] = [], extra: Record<string, unknown> = {}) => ({
+      operacionId: randomUUID(),
+      ventaId: original.id,
+      motivo: "No le sirvió",
+      reingresa: true,
+      devolver: [{ lineaId, cantidad }],
+      venta: e.venta({ numero: null, lineas, pagos }),
+      ...extra,
+    });
+    const existenciaDe = async (varianteId: string) => (await listarCatalogo(e.dueno)).filas.find((f) => f.variante_id === varianteId)!.existencia;
+    return { ...e, original, lineaId, cargador: cargador!.varianteId, lleva, cambio, existenciaDe };
+  }
+  const efectivoEsperado = async (e: { tenantId: string; turnoId: string }) =>
+    (await conTenant(e.tenantId, (tx) => resumirTurno(tx, e.turnoId))).esperado;
+
+  it("el cliente lleva algo más caro y paga solo la diferencia", async () => {
+    const e = await conVenta();
+    const r = await cambiarProductos(e.dueno, e.cambio("1", e.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]));
+    expect(r).toMatchObject({ estado: "aplicada", devolucion: { total: "1190.00" }, cambio: "0.00" });
+    const nueva = (await obtenerVenta(e.dueno, r.ventaId))!;
+    expect(nueva.total).toBe("5000.00");
+    expect(nueva.pagos).toEqual([{ medio: "cambio", valor: "1190.00" }, { medio: "efectivo", valor: "3810.00" }]);
+    expect(nueva.cambio_de_recibo).toBe(`C1-${(await obtenerVenta(e.dueno, e.original.id))!.numero}`);
+    const original = (await obtenerVenta(e.dueno, e.original.id))!;
+    expect(original.devoluciones[0]).toMatchObject({ medio_reembolso: "cambio", motivo: "Cambio: No le sirvió", venta_cambio: r.ventaId });
+    expect(Number(await e.existenciaDe(e.varianteId))).toBe(9);
+    expect(Number(await e.existenciaDe(e.cargador))).toBe(4);
+    // 50000 de base + 5000 - 2620 de la venta original + 3810 de la diferencia.
+    expect(await efectivoEsperado(e)).toBe("56190.00");
+  });
+
+  it("el cliente lleva algo más barato y recibe el sobrante en efectivo", async () => {
+    const e = await conVenta();
+    const r = await cambiarProductos(e.dueno, e.cambio("2", e.lleva.varios("1000")));
+    expect(r).toMatchObject({ estado: "aplicada", devolucion: { total: "2380.00" }, cambio: "1380.00" });
+    expect(await efectivoEsperado(e)).toBe("51000.00");
+    const resumen = await resumenDelDia(e.dueno, hoyEnColombia());
+    expect(resumen.medios.map((m) => m.medio)).toEqual(["efectivo"]);
+    expect(resumen.total).toMatchObject({ vendido: "3380.00", devuelto: "2380.00", neto: "1000.00" });
+  });
+
+  it("si el negocio no devuelve dinero en cambios, no aplica nada", async () => {
+    const e = await conVenta();
+    await guardarConfiguracionVentas(e.dueno, { cambioDevuelveDinero: false });
+    await expect(cambiarProductos(e.dueno, e.cambio("2", e.lleva.varios("1000")))).rejects.toThrow(/al menos lo devuelto/);
+    expect((await obtenerVenta(e.dueno, e.original.id))!.devoluciones).toHaveLength(0);
+    expect(Number(await e.existenciaDe(e.varianteId))).toBe(8);
+    expect((await cambiarProductos(e.dueno, e.cambio("1", e.lleva.cargador, [{ medio: "tarjeta", valor: "3810" }]))).estado).toBe("aplicada");
+  });
+
+  it("no cobra de más cuando el saldo cubre la venta, y exige cubrir la diferencia", async () => {
+    const e = await conVenta();
+    await expect(cambiarProductos(e.dueno, e.cambio("2", e.lleva.varios("1000"), [{ medio: "efectivo", valor: "500" }]))).rejects.toThrow(/nada por pagar/);
+    await expect(cambiarProductos(e.dueno, e.cambio("1", e.lleva.cargador, [{ medio: "efectivo", valor: "100" }]))).rejects.toThrow(/no alcanza/);
+    await expect(cambiarProductos(e.dueno, e.cambio("1", e.lleva.cargador, [{ medio: "tarjeta", valor: "5000" }]))).rejects.toThrow(/solo se puede dar en efectivo/);
+    expect((await obtenerVenta(e.dueno, e.original.id))!.devoluciones).toHaveLength(0);
+  });
+
+  it("un reintento no duplica la devolución ni la venta", async () => {
+    const e = await conVenta();
+    const pedido = e.cambio("1", e.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]);
+    const [a, b] = await Promise.all([cambiarProductos(e.dueno, pedido), cambiarProductos(e.dueno, pedido)]);
+    expect([a.estado, b.estado].sort()).toEqual(["aplicada", "repetida"]);
+    expect(a.ventaId).toBe(b.ventaId);
+    expect((await obtenerVenta(e.dueno, e.original.id))!.devoluciones).toHaveLength(1);
+    expect((await listarVentas(e.dueno)).filas).toHaveLength(2);
+    expect(Number(await e.existenciaDe(e.cargador))).toBe(4);
+  });
+
+  it("si la venta nueva no se puede registrar, la devolución tampoco queda", async () => {
+    const e = await conVenta();
+    // El identificador de la venta original ya existe.
+    const pedido = e.cambio("1", e.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]);
+    await expect(cambiarProductos(e.dueno, { ...pedido, venta: { ...pedido.venta, id: e.original.id } })).rejects.toThrow(/inténtalo de nuevo/);
+    // Un producto de otro negocio.
+    const otro = await conVenta();
+    await expect(cambiarProductos(e.dueno, e.cambio("1", otro.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]))).rejects.toThrow(/Producto no encontrado/);
+    expect((await obtenerVenta(e.dueno, e.original.id))!.devoluciones).toHaveLength(0);
+    expect(Number(await e.existenciaDe(e.varianteId))).toBe(8);
+  });
+
+  it("el saldo a favor no se puede usar fuera de un cambio, ni sin conexión", async () => {
+    const e = await conVenta();
+    await expect(registrarVenta(e.cajero, e.venta({ pagos: [{ medio: "cambio", valor: "2380" }] }))).rejects.toThrow(/Medio de pago no válido/);
+    const pedido = e.cambio("1", e.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]);
+    await expect(cambiarProductos(e.dueno, { ...pedido, venta: { ...pedido.venta, origen: "sin_conexion" } })).rejects.toThrow(/conexión/);
+  });
+
+  it("el cajero cambia solo si puede devolver, y su tope se mide en el dinero que sale", async () => {
+    const e = await conVenta();
+    await expect(cambiarProductos(e.cajero, e.cambio("1", e.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]))).rejects.toThrow(/permiso/);
+    expect(await datosCambio(e.cajero, e.original.id)).toBeNull();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDevuelve: true, topeDevolucionCajero: "500" });
+    expect((await datosCambio(e.cajero, e.original.id))!.lineas).toHaveLength(1);
+    // Devuelve 1190, más que el tope, pero no sale dinero.
+    expect((await cambiarProductos(e.cajero, e.cambio("1", e.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]))).estado).toBe("aplicada");
+    // Saldo 1190 y lleva 500: salen 690 en efectivo, más que el tope.
+    await expect(cambiarProductos(e.cajero, e.cambio("1", e.lleva.varios("500")))).rejects.toThrow(/hasta \$ 500 en dinero/);
+  });
+
+  it("se puede apagar, y un negocio no cambia ventas de otro", async () => {
+    const a = await conVenta();
+    const b = await conVenta();
+    await expect(cambiarProductos(b.dueno, { ...b.cambio("1", b.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]), ventaId: a.original.id })).rejects.toThrow(/no encontrada/);
+    expect(await datosCambio(b.dueno, a.original.id)).toBeNull();
+    await guardarConfiguracionVentas(a.dueno, { permitirCambios: false });
+    await expect(cambiarProductos(a.dueno, a.cambio("1", a.lleva.cargador, [{ medio: "efectivo", valor: "3810" }]))).rejects.toThrow(/no tiene activos/);
+    expect(await datosCambio(a.dueno, a.original.id)).toBeNull();
   });
 });
 

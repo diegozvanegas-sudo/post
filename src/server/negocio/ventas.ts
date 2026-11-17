@@ -3,6 +3,8 @@ import {
   calcularDevolucionLinea,
   calcularVenta,
   cantidadMayor,
+  type EntradaPago,
+  type MedioRegistrado,
   MEDIOS_PAGO,
   mismoDinero,
   restarCantidades,
@@ -53,9 +55,9 @@ const ventaSchema = z.object({
     .max(10, "La venta tiene demasiados pagos."),
 });
 
-function calcular(lineas: Parameters<typeof calcularVenta>[0], pagos: Parameters<typeof calcularVenta>[1]) {
+function calcular(lineas: Parameters<typeof calcularVenta>[0], pagos: EntradaPago[], mediosConCambio?: MedioRegistrado[]) {
   try {
-    return calcularVenta(lineas, pagos);
+    return calcularVenta(lineas, pagos, mediosConCambio);
   } catch (error) {
     if (error instanceof RangeError) throw new ErrorNegocio(error.message);
     throw error;
@@ -78,190 +80,198 @@ async function siguienteNumero(tx: Tx, cajaId: string) {
 export async function registrarVenta(actor: Actor, entrada: unknown) {
   exigir(actor, "ventas:registrar");
   const datos = validar(ventaSchema, entrada);
-  const enLinea = datos.origen === "en_linea";
+  const calculo = calcularPedido(datos);
+  return conTenant(actor.tenantId, (tx) => registrarVentaEn(tx, actor, datos, calculo, null));
+}
+
+type DatosVenta = Omit<z.infer<typeof ventaSchema>, "pagos"> & { pagos: EntradaPago[] };
+
+function calcularPedido(datos: DatosVenta, mediosConCambio?: MedioRegistrado[]) {
   if (datos.lineas.some((l) => !esPositivo(l.cantidad))) throw new ErrorNegocio("La cantidad debe ser mayor que cero.");
   if (datos.pagos.some((p) => !esPositivo(p.valor))) throw new ErrorNegocio("El valor del pago debe ser mayor que cero.");
-
-  const calculo = calcular(datos.lineas, datos.pagos);
+  const calculo = calcular(datos.lineas, datos.pagos, mediosConCambio);
   if (esPositivo(calculo.faltante)) throw new ErrorNegocio("El pago no alcanza para cubrir el total.");
   if (!calculo.cambioValido) throw new ErrorNegocio("El cambio solo se puede dar en efectivo.");
+  return calculo;
+}
 
-  return conTenant(actor.tenantId, async (tx) => {
-    const repetida = await tx.query<{ serie: string; numero: string }>("select serie, numero from ventas where id = $1", [datos.id]);
-    if (repetida.rows[0]) return { estado: "repetida" as const, id: datos.id, ...repetida.rows[0], revision: [] as string[] };
+/** El cuerpo de una venta, dentro de una transacción ya abierta. `cambioDe` es la devolución de un cambio de producto. */
+async function registrarVentaEn(tx: Tx, actor: Actor, datos: DatosVenta, calculo: ReturnType<typeof calcularVenta>, cambioDe: string | null) {
+  const enLinea = datos.origen === "en_linea";
+  const repetida = await tx.query<{ serie: string; numero: string }>("select serie, numero from ventas where id = $1", [datos.id]);
+  if (repetida.rows[0]) return { estado: "repetida" as const, id: datos.id, ...repetida.rows[0], revision: [] as string[] };
 
-    const revision: string[] = [];
-    const observar = (mensaje: string) => {
-      if (enLinea) throw new ErrorNegocio(mensaje);
+  const revision: string[] = [];
+  const observar = (mensaje: string) => {
+    if (enLinea) throw new ErrorNegocio(mensaje);
+    revision.push(mensaje);
+  };
+
+  const { rows: cajas } = await tx.query<{ serie: string; sucursal_id: string }>("select serie, sucursal_id from cajas where id = $1", [datos.cajaId]);
+  if (!cajas[0]) throw new ErrorNegocio("Caja no encontrada.");
+
+  // Espera a un cierre en curso, para que una venta no quede por fuera del arqueo sin que se sepa.
+  const { rows: turnos } = await tx.query<{ caja_id: string; cerrado: boolean }>(
+    "select caja_id, cerrado_en is not null as cerrado from turnos_caja where id = $1 for share",
+    [datos.turnoId],
+  );
+  if (!turnos[0] || turnos[0].caja_id !== datos.cajaId) throw new ErrorNegocio("Turno no encontrado.");
+  if (turnos[0].cerrado) observar("La caja ya estaba cerrada cuando llegó esta venta.");
+
+  const { rows: bodegas } = await tx.query<{ id: string }>(
+    "select id from bodegas where sucursal_id = $1 and activo order by creado_en limit 1",
+    [cajas[0].sucursal_id],
+  );
+  if (!bodegas[0]) throw new ErrorNegocio("Esta sucursal no tiene una bodega activa.");
+  const bodegaId = bodegas[0].id;
+
+  if (esPositivo(calculo.descuento) && !puede(actor.usuario.rol, "ventas:descontar")) {
+    if (enLinea) throw new ErrorPermiso();
+    revision.push("Descuento aplicado por un usuario sin ese permiso.");
+  }
+  if (esPositivo(calculo.descuento) && !datos.motivoDescuento) {
+    observar("Escribe el motivo del descuento.");
+  }
+
+  const ids = [...new Set(datos.lineas.map((l) => l.varianteId))];
+  // Bloquea en orden fijo: dos ventas simultáneas se turnan y no se traban entre sí.
+  const { rows: variantes } = await tx.query<{
+    id: string;
+    producto: string;
+    variante: string;
+    precio: string;
+    costo: string | null;
+    tasa: string;
+    activo: boolean;
+    controla_inventario: boolean;
+    precio_libre: boolean;
+  }>(
+    `select v.id, p.nombre as producto, v.nombre as variante, v.precio, v.costo, i.tasa,
+            (v.activo and p.activo) as activo, p.controla_inventario, p.precio_libre
+     from variantes v
+     join productos p on p.id = v.producto_id
+     join impuestos i on i.id = p.impuesto_id
+     where v.id = any($1::uuid[])
+     order by v.id for update of v`,
+    [ids],
+  );
+  const porId = new Map(variantes.map((v) => [v.id, v]));
+  if (porId.size !== ids.length) throw new ErrorNegocio("Producto no encontrado.");
+  const descripcion = (id: string) => {
+    const v = porId.get(id)!;
+    return v.variante === "Única" ? v.producto : `${v.producto} · ${v.variante}`;
+  };
+  const descripcionLinea = (linea: (typeof datos.lineas)[number]) =>
+    porId.get(linea.varianteId)!.precio_libre && linea.nota ? `${descripcion(linea.varianteId)}: ${linea.nota}` : descripcion(linea.varianteId);
+
+  const { rows: negocio } = await tx.query<{
+    vender_sin_existencias: boolean;
+    precio_libre_nota_obligatoria: boolean;
+    precio_libre_tope: string | null;
+  }>("select vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope from tenants where id = $1", [actor.tenantId]);
+  const ajustes = negocio[0];
+
+  for (const [i, linea] of datos.lineas.entries()) {
+    const actual = porId.get(linea.varianteId)!;
+    const nombre = descripcion(linea.varianteId);
+    if (!actual.activo) observar(`${nombre} ya no está activo.`);
+    if (actual.precio_libre) {
+      if (!esPositivo(linea.precio)) observar(`Escribe el precio de ${nombre}.`);
+      if (!linea.nota && ajustes.precio_libre_nota_obligatoria) observar(`Escribe qué se vendió en ${nombre}.`);
+      // Superar el tope no detiene la venta: queda para que el dueño la revise.
+      if (ajustes.precio_libre_tope && cantidadMayor(calculo.lineas[i].total, ajustes.precio_libre_tope)) {
+        revision.push(`${nombre} se vendió por ${formatearDinero(calculo.lineas[i].total)}, más que el tope de ${formatearDinero(ajustes.precio_libre_tope)}.`);
+      }
+    } else if (!mismoDinero(actual.precio, linea.precio)) {
+      observar(`El precio de ${nombre} cambió. Revisa la venta.`);
+    }
+    if (!mismoDinero(actual.tasa, linea.tasa)) observar(`El impuesto de ${nombre} cambió. Revisa la venta.`);
+  }
+
+  const { rows: existencias } = await tx.query<{ variante_id: string; cantidad: string }>(
+    "select variante_id, sum(cantidad) as cantidad from movimientos_inventario where bodega_id = $1 and variante_id = any($2::uuid[]) group by variante_id",
+    [bodegaId, ids],
+  );
+  for (const id of ids) {
+    if (!porId.get(id)!.controla_inventario) continue;
+    const pedida = sumarCantidades(datos.lineas.filter((l) => l.varianteId === id).map((l) => l.cantidad));
+    const hay = existencias.find((e) => e.variante_id === id)?.cantidad ?? "0";
+    if (hay.startsWith("-") || cantidadMayor(pedida, hay)) {
+      const mensaje = `No había existencias suficientes de ${descripcion(id)}.`;
+      if (enLinea && !ajustes.vender_sin_existencias) throw new ErrorNegocio(mensaje);
       revision.push(mensaje);
-    };
-
-    const { rows: cajas } = await tx.query<{ serie: string; sucursal_id: string }>("select serie, sucursal_id from cajas where id = $1", [datos.cajaId]);
-    if (!cajas[0]) throw new ErrorNegocio("Caja no encontrada.");
-
-    // Espera a un cierre en curso, para que una venta no quede por fuera del arqueo sin que se sepa.
-    const { rows: turnos } = await tx.query<{ caja_id: string; cerrado: boolean }>(
-      "select caja_id, cerrado_en is not null as cerrado from turnos_caja where id = $1 for share",
-      [datos.turnoId],
-    );
-    if (!turnos[0] || turnos[0].caja_id !== datos.cajaId) throw new ErrorNegocio("Turno no encontrado.");
-    if (turnos[0].cerrado) observar("La caja ya estaba cerrada cuando llegó esta venta.");
-
-    const { rows: bodegas } = await tx.query<{ id: string }>(
-      "select id from bodegas where sucursal_id = $1 and activo order by creado_en limit 1",
-      [cajas[0].sucursal_id],
-    );
-    if (!bodegas[0]) throw new ErrorNegocio("Esta sucursal no tiene una bodega activa.");
-    const bodegaId = bodegas[0].id;
-
-    if (esPositivo(calculo.descuento) && !puede(actor.usuario.rol, "ventas:descontar")) {
-      if (enLinea) throw new ErrorPermiso();
-      revision.push("Descuento aplicado por un usuario sin ese permiso.");
     }
-    if (esPositivo(calculo.descuento) && !datos.motivoDescuento) {
-      observar("Escribe el motivo del descuento.");
-    }
+  }
 
-    const ids = [...new Set(datos.lineas.map((l) => l.varianteId))];
-    // Bloquea en orden fijo: dos ventas simultáneas se turnan y no se traban entre sí.
-    const { rows: variantes } = await tx.query<{
-      id: string;
-      producto: string;
-      variante: string;
-      precio: string;
-      costo: string | null;
-      tasa: string;
-      activo: boolean;
-      controla_inventario: boolean;
-      precio_libre: boolean;
-    }>(
-      `select v.id, p.nombre as producto, v.nombre as variante, v.precio, v.costo, i.tasa,
-              (v.activo and p.activo) as activo, p.controla_inventario, p.precio_libre
-       from variantes v
-       join productos p on p.id = v.producto_id
-       join impuestos i on i.id = p.impuesto_id
-       where v.id = any($1::uuid[])
-       order by v.id for update of v`,
-      [ids],
+  let numero: string;
+  if (datos.numero === null) {
+    numero = await siguienteNumero(tx, datos.cajaId);
+  } else {
+    const { rows } = await tx.query<{ valido: boolean }>(
+      `select exists (select 1 from rangos_consecutivos where caja_id = $1 and dispositivo_id = $2 and $3::bigint between desde and hasta)
+          and not exists (select 1 from ventas where serie = $4 and numero = $3::bigint) as valido`,
+      [datos.cajaId, datos.dispositivoId, datos.numero, cajas[0].serie],
     );
-    const porId = new Map(variantes.map((v) => [v.id, v]));
-    if (porId.size !== ids.length) throw new ErrorNegocio("Producto no encontrado.");
-    const descripcion = (id: string) => {
-      const v = porId.get(id)!;
-      return v.variante === "Única" ? v.producto : `${v.producto} · ${v.variante}`;
-    };
-    const descripcionLinea = (linea: (typeof datos.lineas)[number]) =>
-      porId.get(linea.varianteId)!.precio_libre && linea.nota ? `${descripcion(linea.varianteId)}: ${linea.nota}` : descripcion(linea.varianteId);
-
-    const { rows: negocio } = await tx.query<{
-      vender_sin_existencias: boolean;
-      precio_libre_nota_obligatoria: boolean;
-      precio_libre_tope: string | null;
-    }>("select vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope from tenants where id = $1", [actor.tenantId]);
-    const ajustes = negocio[0];
-
-    for (const [i, linea] of datos.lineas.entries()) {
-      const actual = porId.get(linea.varianteId)!;
-      const nombre = descripcion(linea.varianteId);
-      if (!actual.activo) observar(`${nombre} ya no está activo.`);
-      if (actual.precio_libre) {
-        if (!esPositivo(linea.precio)) observar(`Escribe el precio de ${nombre}.`);
-        if (!linea.nota && ajustes.precio_libre_nota_obligatoria) observar(`Escribe qué se vendió en ${nombre}.`);
-        // Superar el tope no detiene la venta: queda para que el dueño la revise.
-        if (ajustes.precio_libre_tope && cantidadMayor(calculo.lineas[i].total, ajustes.precio_libre_tope)) {
-          revision.push(`${nombre} se vendió por ${formatearDinero(calculo.lineas[i].total)}, más que el tope de ${formatearDinero(ajustes.precio_libre_tope)}.`);
-        }
-      } else if (!mismoDinero(actual.precio, linea.precio)) {
-        observar(`El precio de ${nombre} cambió. Revisa la venta.`);
-      }
-      if (!mismoDinero(actual.tasa, linea.tasa)) observar(`El impuesto de ${nombre} cambió. Revisa la venta.`);
-    }
-
-    const { rows: existencias } = await tx.query<{ variante_id: string; cantidad: string }>(
-      "select variante_id, sum(cantidad) as cantidad from movimientos_inventario where bodega_id = $1 and variante_id = any($2::uuid[]) group by variante_id",
-      [bodegaId, ids],
-    );
-    for (const id of ids) {
-      if (!porId.get(id)!.controla_inventario) continue;
-      const pedida = sumarCantidades(datos.lineas.filter((l) => l.varianteId === id).map((l) => l.cantidad));
-      const hay = existencias.find((e) => e.variante_id === id)?.cantidad ?? "0";
-      if (hay.startsWith("-") || cantidadMayor(pedida, hay)) {
-        const mensaje = `No había existencias suficientes de ${descripcion(id)}.`;
-        if (enLinea && !ajustes.vender_sin_existencias) throw new ErrorNegocio(mensaje);
-        revision.push(mensaje);
-      }
-    }
-
-    let numero: string;
-    if (datos.numero === null) {
-      numero = await siguienteNumero(tx, datos.cajaId);
+    if (rows[0].valido) {
+      numero = String(datos.numero);
     } else {
-      const { rows } = await tx.query<{ valido: boolean }>(
-        `select exists (select 1 from rangos_consecutivos where caja_id = $1 and dispositivo_id = $2 and $3::bigint between desde and hasta)
-            and not exists (select 1 from ventas where serie = $4 and numero = $3::bigint) as valido`,
-        [datos.cajaId, datos.dispositivoId, datos.numero, cajas[0].serie],
-      );
-      if (rows[0].valido) {
-        numero = String(datos.numero);
-      } else {
-        numero = await siguienteNumero(tx, datos.cajaId);
-        revision.push(`El número ${datos.numero} no era válido para este dispositivo y se reemplazó.`);
-      }
+      numero = await siguienteNumero(tx, datos.cajaId);
+      revision.push(`El número ${datos.numero} no era válido para este dispositivo y se reemplazó.`);
     }
+  }
 
-    const insertada = await tx.query(
-      `insert into ventas (id, tenant_id, caja_id, turno_id, bodega_id, usuario_id, serie, numero, origen,
-                           base, impuesto, descuento, total, cambio, motivo_descuento, vendida_en)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-       on conflict (tenant_id, id) do nothing`,
+  const insertada = await tx.query(
+    `insert into ventas (id, tenant_id, caja_id, turno_id, bodega_id, usuario_id, serie, numero, origen,
+                         base, impuesto, descuento, total, cambio, motivo_descuento, vendida_en, cambio_de)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+     on conflict (tenant_id, id) do nothing`,
+    [
+      datos.id, actor.tenantId, datos.cajaId, datos.turnoId, bodegaId, actor.usuario.id, cajas[0].serie, numero, datos.origen,
+      calculo.base, calculo.impuesto, calculo.descuento, calculo.total, calculo.cambio, datos.motivoDescuento, datos.vendidaEn, cambioDe,
+    ],
+  );
+  // Dos envíos simultáneos de la misma venta: el segundo esperó al primero y no aplica nada.
+  if (!insertada.rowCount) {
+    const { rows } = await tx.query<{ serie: string; numero: string }>("select serie, numero from ventas where id = $1", [datos.id]);
+    return { estado: "repetida" as const, id: datos.id, ...rows[0], revision: [] as string[] };
+  }
+
+  for (const [i, linea] of datos.lineas.entries()) {
+    const actual = porId.get(linea.varianteId)!;
+    const c = calculo.lineas[i];
+    const { rows } = await tx.query<{ id: string }>(
+      `insert into venta_lineas (tenant_id, venta_id, variante_id, descripcion, controla_inventario, cantidad, precio, descuento, tasa, base, impuesto, total, costo, precio_libre)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
       [
-        datos.id, actor.tenantId, datos.cajaId, datos.turnoId, bodegaId, actor.usuario.id, cajas[0].serie, numero, datos.origen,
-        calculo.base, calculo.impuesto, calculo.descuento, calculo.total, calculo.cambio, datos.motivoDescuento, datos.vendidaEn,
+        actor.tenantId, datos.id, linea.varianteId, descripcionLinea(linea), actual.controla_inventario,
+        linea.cantidad, linea.precio, c.descuento, linea.tasa, c.base, c.impuesto, c.total, actual.costo, actual.precio_libre,
       ],
     );
-    // Dos envíos simultáneos de la misma venta: el segundo esperó al primero y no aplica nada.
-    if (!insertada.rowCount) {
-      const { rows } = await tx.query<{ serie: string; numero: string }>("select serie, numero from ventas where id = $1", [datos.id]);
-      return { estado: "repetida" as const, id: datos.id, ...rows[0], revision: [] as string[] };
-    }
-
-    for (const [i, linea] of datos.lineas.entries()) {
-      const actual = porId.get(linea.varianteId)!;
-      const c = calculo.lineas[i];
-      const { rows } = await tx.query<{ id: string }>(
-        `insert into venta_lineas (tenant_id, venta_id, variante_id, descripcion, controla_inventario, cantidad, precio, descuento, tasa, base, impuesto, total, costo, precio_libre)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
-        [
-          actor.tenantId, datos.id, linea.varianteId, descripcionLinea(linea), actual.controla_inventario,
-          linea.cantidad, linea.precio, c.descuento, linea.tasa, c.base, c.impuesto, c.total, actual.costo, actual.precio_libre,
-        ],
+    if (actual.controla_inventario) {
+      await tx.query(
+        `insert into movimientos_inventario (tenant_id, bodega_id, variante_id, tipo, cantidad, motivo, usuario_id, operacion_id)
+         values ($1, $2, $3, 'venta', -$4::numeric, $5, $6, $7)`,
+        [actor.tenantId, bodegaId, linea.varianteId, linea.cantidad, `Venta ${cajas[0].serie}-${numero}`, actor.usuario.id, rows[0].id],
       );
-      if (actual.controla_inventario) {
-        await tx.query(
-          `insert into movimientos_inventario (tenant_id, bodega_id, variante_id, tipo, cantidad, motivo, usuario_id, operacion_id)
-           values ($1, $2, $3, 'venta', -$4::numeric, $5, $6, $7)`,
-          [actor.tenantId, bodegaId, linea.varianteId, linea.cantidad, `Venta ${cajas[0].serie}-${numero}`, actor.usuario.id, rows[0].id],
-        );
-      }
     }
-    for (const pago of datos.pagos) {
-      await tx.query("insert into pagos_venta (tenant_id, venta_id, medio, valor) values ($1, $2, $3, $4)", [actor.tenantId, datos.id, pago.medio, pago.valor]);
-    }
-    for (const motivo of revision) {
-      await tx.query("insert into revisiones_venta (tenant_id, venta_id, motivo) values ($1, $2, $3)", [actor.tenantId, datos.id, motivo]);
-    }
-    if (esPositivo(calculo.descuento)) {
-      await registrarAuditoria(tx, {
-        tenantId: actor.tenantId,
-        usuarioId: actor.usuario.id,
-        accion: "venta.descuento",
-        entidad: "venta",
-        entidadId: datos.id,
-        detalle: { descuento: calculo.descuento, motivo: datos.motivoDescuento },
-      });
-    }
-    return { estado: "aplicada" as const, id: datos.id, serie: cajas[0].serie, numero, revision };
-  });
+  }
+  for (const pago of datos.pagos) {
+    await tx.query("insert into pagos_venta (tenant_id, venta_id, medio, valor) values ($1, $2, $3, $4)", [actor.tenantId, datos.id, pago.medio, pago.valor]);
+  }
+  for (const motivo of revision) {
+    await tx.query("insert into revisiones_venta (tenant_id, venta_id, motivo) values ($1, $2, $3)", [actor.tenantId, datos.id, motivo]);
+  }
+  if (esPositivo(calculo.descuento)) {
+    await registrarAuditoria(tx, {
+      tenantId: actor.tenantId,
+      usuarioId: actor.usuario.id,
+      accion: "venta.descuento",
+      entidad: "venta",
+      entidadId: datos.id,
+      detalle: { descuento: calculo.descuento, motivo: datos.motivoDescuento },
+    });
+  }
+  return { estado: "aplicada" as const, id: datos.id, serie: cajas[0].serie, numero, revision };
 }
 
 const devolucionBase = {
@@ -275,12 +285,14 @@ type PedidoDevolucion = {
   ventaId: string;
   operacionId: string;
   motivo: string;
-  medio: (typeof MEDIOS_PAGO)[number];
+  medio: MedioRegistrado;
   reingresa: boolean;
   /** Sin cantidades, se devuelve todo lo que aún no se ha devuelto. */
   cantidades: Map<string, string> | null;
   /** Hecha por alguien sin el permiso de devolver: aplica los límites que el negocio configuró para el cajero. */
   restringida: boolean;
+  /** En un cambio, el valor máximo del cajero se mide sobre el dinero que sale, no sobre lo devuelto. */
+  omitirTope?: boolean;
 };
 
 type ReglasCajero = { plazo: number; tope: string | null; revisar: boolean };
@@ -304,122 +316,124 @@ async function reglasCajero(tx: Tx, tenantId: string, ventaId: string): Promise<
 
 /** La venta original no cambia: se crea un documento nuevo, y el dinero sale del turno abierto de esa caja. */
 async function aplicarDevolucion(actor: Actor, pedido: PedidoDevolucion) {
-  return conTenant(actor.tenantId, async (tx) => {
-    // Las ventas no admiten bloqueos de fila porque no se pueden editar. Se turnan las devoluciones de la misma venta.
-    await tx.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`${actor.tenantId}:${pedido.ventaId}`]);
+  return conTenant(actor.tenantId, (tx) => aplicarDevolucionEn(tx, actor, pedido));
+}
 
-    const repetida = await tx.query<{ id: string }>("select id from devoluciones where id = $1", [pedido.operacionId]);
-    if (repetida.rowCount) return { estado: "repetida" as const, id: pedido.operacionId };
+async function aplicarDevolucionEn(tx: Tx, actor: Actor, pedido: PedidoDevolucion) {
+  // Las ventas no admiten bloqueos de fila porque no se pueden editar. Se turnan las devoluciones de la misma venta.
+  await tx.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`${actor.tenantId}:${pedido.ventaId}`]);
 
-    const { rows: ventas } = await tx.query<{ caja_id: string; bodega_id: string; serie: string; numero: string; anulada: boolean }>(
-      `select v.caja_id, v.bodega_id, v.serie, v.numero,
-              exists (select 1 from devoluciones d where d.venta_id = v.id and d.tipo = 'anulacion') as anulada
-       from ventas v where v.id = $1`,
-      [pedido.ventaId],
-    );
-    const venta = ventas[0];
-    if (!venta) throw new ErrorNegocio("Venta no encontrada.");
-    if (venta.anulada) throw new ErrorNegocio("Esta venta ya está anulada.");
-    const reglas = pedido.restringida ? await reglasCajero(tx, actor.tenantId, pedido.ventaId) : null;
+  const repetida = await tx.query<{ id: string }>("select id from devoluciones where id = $1", [pedido.operacionId]);
+  if (repetida.rowCount) return { estado: "repetida" as const, id: pedido.operacionId };
 
-    const { rows: turnos } = await tx.query<{ id: string }>(
-      "select id from turnos_caja where caja_id = $1 and cerrado_en is null for share",
-      [venta.caja_id],
-    );
-    if (!turnos[0]) throw new ErrorNegocio("Abre la caja de esta venta antes de devolver el dinero.");
+  const { rows: ventas } = await tx.query<{ caja_id: string; bodega_id: string; serie: string; numero: string; anulada: boolean }>(
+    `select v.caja_id, v.bodega_id, v.serie, v.numero,
+            exists (select 1 from devoluciones d where d.venta_id = v.id and d.tipo = 'anulacion') as anulada
+     from ventas v where v.id = $1`,
+    [pedido.ventaId],
+  );
+  const venta = ventas[0];
+  if (!venta) throw new ErrorNegocio("Venta no encontrada.");
+  if (venta.anulada) throw new ErrorNegocio("Esta venta ya está anulada.");
+  const reglas = pedido.restringida ? await reglasCajero(tx, actor.tenantId, pedido.ventaId) : null;
 
-    const { rows: lineas } = await tx.query<{
-      id: string;
-      variante_id: string;
-      descripcion: string;
-      controla_inventario: boolean;
-      cantidad: string;
-      total: string;
-      impuesto: string;
-      devuelta: string;
-      devuelto_total: string;
-      devuelto_impuesto: string;
-    }>(
-      `select l.id, l.variante_id, l.descripcion, l.controla_inventario, l.cantidad, l.total, l.impuesto,
-              coalesce(sum(d.cantidad), 0) as devuelta,
-              coalesce(sum(d.total), 0) as devuelto_total,
-              coalesce(sum(d.impuesto), 0) as devuelto_impuesto
-       from venta_lineas l left join devolucion_lineas d on d.venta_linea_id = l.id
-       where l.venta_id = $1 group by l.id order by l.id`,
-      [pedido.ventaId],
-    );
+  const { rows: turnos } = await tx.query<{ id: string }>(
+    "select id from turnos_caja where caja_id = $1 and cerrado_en is null for share",
+    [venta.caja_id],
+  );
+  if (!turnos[0]) throw new ErrorNegocio("Abre la caja de esta venta antes de devolver el dinero.");
 
-    const partes: { linea: (typeof lineas)[number]; cantidad: string; total: string; impuesto: string; base: string }[] = [];
-    if (pedido.cantidades) {
-      for (const id of pedido.cantidades.keys()) {
-        if (!lineas.some((l) => l.id === id)) throw new ErrorNegocio("Esa línea no pertenece a la venta.");
-      }
+  const { rows: lineas } = await tx.query<{
+    id: string;
+    variante_id: string;
+    descripcion: string;
+    controla_inventario: boolean;
+    cantidad: string;
+    total: string;
+    impuesto: string;
+    devuelta: string;
+    devuelto_total: string;
+    devuelto_impuesto: string;
+  }>(
+    `select l.id, l.variante_id, l.descripcion, l.controla_inventario, l.cantidad, l.total, l.impuesto,
+            coalesce(sum(d.cantidad), 0) as devuelta,
+            coalesce(sum(d.total), 0) as devuelto_total,
+            coalesce(sum(d.impuesto), 0) as devuelto_impuesto
+     from venta_lineas l left join devolucion_lineas d on d.venta_linea_id = l.id
+     where l.venta_id = $1 group by l.id order by l.id`,
+    [pedido.ventaId],
+  );
+
+  const partes: { linea: (typeof lineas)[number]; cantidad: string; total: string; impuesto: string; base: string }[] = [];
+  if (pedido.cantidades) {
+    for (const id of pedido.cantidades.keys()) {
+      if (!lineas.some((l) => l.id === id)) throw new ErrorNegocio("Esa línea no pertenece a la venta.");
     }
-    for (const linea of lineas) {
-      const ya = { cantidad: linea.devuelta, total: linea.devuelto_total, impuesto: linea.devuelto_impuesto };
-      const pendiente = restarCantidades(linea.cantidad, linea.devuelta);
-      const cantidad = pedido.cantidades ? pedido.cantidades.get(linea.id) : pendiente;
-      if (!cantidad || !esPositivo(cantidad)) continue;
-      if (cantidadMayor(cantidad, pendiente)) throw new ErrorNegocio(`De ${linea.descripcion} solo quedan ${pendiente} por devolver.`);
-      partes.push({ linea, cantidad, ...calcularDevolucionLinea(linea, ya, cantidad) });
-    }
-    if (partes.length === 0) throw new ErrorNegocio("No hay nada por devolver en esta venta.");
+  }
+  for (const linea of lineas) {
+    const ya = { cantidad: linea.devuelta, total: linea.devuelto_total, impuesto: linea.devuelto_impuesto };
+    const pendiente = restarCantidades(linea.cantidad, linea.devuelta);
+    const cantidad = pedido.cantidades ? pedido.cantidades.get(linea.id) : pendiente;
+    if (!cantidad || !esPositivo(cantidad)) continue;
+    if (cantidadMayor(cantidad, pendiente)) throw new ErrorNegocio(`De ${linea.descripcion} solo quedan ${pendiente} por devolver.`);
+    partes.push({ linea, cantidad, ...calcularDevolucionLinea(linea, ya, cantidad) });
+  }
+  if (partes.length === 0) throw new ErrorNegocio("No hay nada por devolver en esta venta.");
 
-    const total = sumarDinero(partes.map((p) => p.total));
-    const impuesto = sumarDinero(partes.map((p) => p.impuesto));
-    const base = sumarDinero(partes.map((p) => p.base));
-    if (reglas?.tope && cantidadMayor(total, reglas.tope)) {
-      throw new ErrorNegocio(`Solo puedes devolver hasta ${formatearDinero(reglas.tope)}. Para más, llama al dueño o al administrador.`);
-    }
-    // Mismo orden que una venta, primero productos y luego caja, para que no se traben entre sí.
-    const variantesOrdenadas = [...new Set(partes.map((p) => p.linea.variante_id))].sort();
-    await tx.query("select 1 from variantes where id = any($1::uuid[]) order by id for update", [variantesOrdenadas]);
-    const { rows: numeros } = await tx.query<{ numero: string }>(
-      "update cajas set siguiente_devolucion = siguiente_devolucion + 1 where id = $1 returning siguiente_devolucion - 1 as numero",
-      [venta.caja_id],
-    );
-    await tx.query(
-      `insert into devoluciones (id, tenant_id, tipo, venta_id, turno_id, usuario_id, serie, numero, motivo, medio_reembolso, reingresa_inventario, base, impuesto, total)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-      [
-        pedido.operacionId, actor.tenantId, pedido.tipo, pedido.ventaId, turnos[0].id, actor.usuario.id, venta.serie, numeros[0].numero,
-        pedido.motivo, pedido.medio, pedido.reingresa, base, impuesto, total,
-      ],
-    );
+  const total = sumarDinero(partes.map((p) => p.total));
+  const impuesto = sumarDinero(partes.map((p) => p.impuesto));
+  const base = sumarDinero(partes.map((p) => p.base));
+  if (reglas?.tope && !pedido.omitirTope && cantidadMayor(total, reglas.tope)) {
+    throw new ErrorNegocio(`Solo puedes devolver hasta ${formatearDinero(reglas.tope)}. Para más, llama al dueño o al administrador.`);
+  }
+  // Mismo orden que una venta, primero productos y luego caja, para que no se traben entre sí.
+  const variantesOrdenadas = [...new Set(partes.map((p) => p.linea.variante_id))].sort();
+  await tx.query("select 1 from variantes where id = any($1::uuid[]) order by id for update", [variantesOrdenadas]);
+  const { rows: numeros } = await tx.query<{ numero: string }>(
+    "update cajas set siguiente_devolucion = siguiente_devolucion + 1 where id = $1 returning siguiente_devolucion - 1 as numero",
+    [venta.caja_id],
+  );
+  await tx.query(
+    `insert into devoluciones (id, tenant_id, tipo, venta_id, turno_id, usuario_id, serie, numero, motivo, medio_reembolso, reingresa_inventario, base, impuesto, total)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+    [
+      pedido.operacionId, actor.tenantId, pedido.tipo, pedido.ventaId, turnos[0].id, actor.usuario.id, venta.serie, numeros[0].numero,
+      pedido.motivo, pedido.medio, pedido.reingresa, base, impuesto, total,
+    ],
+  );
 
-    const nombre = pedido.tipo === "anulacion" ? "Anulación" : "Devolución";
-    for (const parte of partes) {
-      const { rows } = await tx.query<{ id: string }>(
-        `insert into devolucion_lineas (tenant_id, devolucion_id, venta_linea_id, cantidad, base, impuesto, total)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-        [actor.tenantId, pedido.operacionId, parte.linea.id, parte.cantidad, parte.base, parte.impuesto, parte.total],
+  const nombre = pedido.tipo === "anulacion" ? "Anulación" : "Devolución";
+  for (const parte of partes) {
+    const { rows } = await tx.query<{ id: string }>(
+      `insert into devolucion_lineas (tenant_id, devolucion_id, venta_linea_id, cantidad, base, impuesto, total)
+       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+      [actor.tenantId, pedido.operacionId, parte.linea.id, parte.cantidad, parte.base, parte.impuesto, parte.total],
+    );
+    if (pedido.reingresa && parte.linea.controla_inventario) {
+      await tx.query(
+        `insert into movimientos_inventario (tenant_id, bodega_id, variante_id, tipo, cantidad, motivo, usuario_id, operacion_id)
+         values ($1, $2, $3, 'devolucion', $4, $5, $6, $7)`,
+        [actor.tenantId, venta.bodega_id, parte.linea.variante_id, parte.cantidad, `${nombre} de ${venta.serie}-${venta.numero}`, actor.usuario.id, rows[0].id],
       );
-      if (pedido.reingresa && parte.linea.controla_inventario) {
-        await tx.query(
-          `insert into movimientos_inventario (tenant_id, bodega_id, variante_id, tipo, cantidad, motivo, usuario_id, operacion_id)
-           values ($1, $2, $3, 'devolucion', $4, $5, $6, $7)`,
-          [actor.tenantId, venta.bodega_id, parte.linea.variante_id, parte.cantidad, `${nombre} de ${venta.serie}-${venta.numero}`, actor.usuario.id, rows[0].id],
-        );
-      }
     }
-    if (reglas?.revisar) {
-      const { rows: quien } = await tx.query<{ nombre: string }>("select nombre from usuarios where id = $1", [actor.usuario.id]);
-      await tx.query("insert into revisiones_venta (tenant_id, venta_id, motivo) values ($1, $2, $3)", [
-        actor.tenantId,
-        pedido.ventaId,
-        `Devolución D${venta.serie}-${numeros[0].numero} por ${formatearDinero(total)} hecha por ${quien[0]?.nombre ?? "un cajero"}: ${pedido.motivo}`,
-      ]);
-    }
-    await registrarAuditoria(tx, {
-      tenantId: actor.tenantId,
-      usuarioId: actor.usuario.id,
-      accion: pedido.tipo === "anulacion" ? "venta.anulada" : "venta.devuelta",
-      entidad: "venta",
-      entidadId: pedido.ventaId,
-      detalle: { total, motivo: pedido.motivo, medio: pedido.medio },
-    });
-    return { estado: "aplicada" as const, id: pedido.operacionId, total };
+  }
+  if (reglas?.revisar) {
+    const { rows: quien } = await tx.query<{ nombre: string }>("select nombre from usuarios where id = $1", [actor.usuario.id]);
+    await tx.query("insert into revisiones_venta (tenant_id, venta_id, motivo) values ($1, $2, $3)", [
+      actor.tenantId,
+      pedido.ventaId,
+      `Devolución D${venta.serie}-${numeros[0].numero} por ${formatearDinero(total)} hecha por ${quien[0]?.nombre ?? "un cajero"}: ${pedido.motivo}`,
+    ]);
+  }
+  await registrarAuditoria(tx, {
+    tenantId: actor.tenantId,
+    usuarioId: actor.usuario.id,
+    accion: pedido.tipo === "anulacion" ? "venta.anulada" : "venta.devuelta",
+    entidad: "venta",
+    entidadId: pedido.ventaId,
+    detalle: { total, motivo: pedido.motivo, medio: pedido.medio },
   });
+  return { estado: "aplicada" as const, id: pedido.operacionId, total, serie: venta.serie, numero: numeros[0].numero, reglas };
 }
 
 export async function anularVenta(actor: Actor, ventaId: string, entrada: unknown) {
@@ -450,6 +464,173 @@ export async function devolverVenta(actor: Actor, ventaId: string, entrada: Reco
   }
   if (cantidades.size === 0) throw new ErrorNegocio("Escribe la cantidad a devolver.");
   return aplicarDevolucion(actor, { tipo: "devolucion", ventaId, ...datos, cantidades, restringida });
+}
+
+const cambioSchema = z.object({
+  operacionId: z.uuid("Vuelve a abrir el cambio e inténtalo de nuevo."),
+  ventaId: z.uuid("Venta no encontrada."),
+  motivo: z.string("Escribe el motivo del cambio").trim().min(3, "Escribe el motivo del cambio").max(300),
+  reingresa: z.boolean(),
+  devolver: z
+    .array(
+      z.object({
+        lineaId: z.uuid("Esa línea no pertenece a la venta."),
+        cantidad: z.string().regex(/^\d{1,11}(\.\d{1,3})?$/, "Revisa la cantidad a devolver."),
+      }),
+    )
+    .min(1, "Elige qué devuelve el cliente.")
+    .max(500),
+  venta: ventaSchema,
+});
+
+/**
+ * Devuelve productos de una venta y registra la venta nueva en una sola transacción: o queda todo, o nada.
+ * El saldo a favor paga la venta nueva con el medio interno "cambio". Si sobra, sale como cambio en efectivo.
+ * Un reintento con el mismo `operacionId` devuelve lo que ya quedó.
+ */
+export async function cambiarProductos(actor: Actor, entrada: unknown) {
+  exigir(actor, "ventas:registrar");
+  const restringida = !puede(actor.usuario.rol, "ventas:devolver");
+  const datos = validar(cambioSchema, entrada);
+  if (datos.venta.origen !== "en_linea" || datos.venta.numero !== null) throw new ErrorNegocio("El cambio necesita conexión.");
+  const cantidades = new Map<string, string>();
+  for (const d of datos.devolver) {
+    if (!esPositivo(d.cantidad)) continue;
+    if (cantidades.has(d.lineaId)) throw new ErrorNegocio("Revisa las cantidades a devolver.");
+    cantidades.set(d.lineaId, d.cantidad);
+  }
+  if (cantidades.size === 0) throw new ErrorNegocio("Elige qué devuelve el cliente.");
+
+  return conTenant(actor.tenantId, async (tx) => {
+    const { rows: ajustes } = await tx.query<{ permitir_cambios: boolean; cambio_devuelve_dinero: boolean; cajero_devuelve: boolean }>(
+      "select permitir_cambios, cambio_devuelve_dinero, cajero_devuelve from tenants where id = $1",
+      [actor.tenantId],
+    );
+    if (restringida && !ajustes[0].cajero_devuelve) throw new ErrorPermiso();
+    if (!ajustes[0].permitir_cambios) throw new ErrorNegocio("Este negocio no tiene activos los cambios de producto.");
+
+    // Dos cambios simultáneos con el mismo identificador: el segundo espera aquí al primero.
+    await tx.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`${actor.tenantId}:cambio:${datos.operacionId}`]);
+    const previa = await tx.query<{ id: string; serie: string; numero: string }>("select id, serie, numero from ventas where cambio_de = $1", [
+      datos.operacionId,
+    ]);
+    if (previa.rows[0]) return { estado: "repetida" as const, ventaId: previa.rows[0].id, serie: previa.rows[0].serie, numero: previa.rows[0].numero };
+    const usada = await tx.query("select 1 from devoluciones where id = $1", [datos.operacionId]);
+    if (usada.rowCount) throw new ErrorNegocio("Vuelve a abrir el cambio e inténtalo de nuevo.");
+
+    // Bloquea de una vez, en orden, lo que se devuelve y lo que se lleva: dos cambios simultáneos no se traban.
+    const { rows: devueltas } = await tx.query<{ variante_id: string }>(
+      "select variante_id from venta_lineas where venta_id = $1 and id = any($2::uuid[])",
+      [datos.ventaId, [...cantidades.keys()]],
+    );
+    const variantes = [...new Set([...devueltas.map((r) => r.variante_id), ...datos.venta.lineas.map((l) => l.varianteId)])].sort();
+    await tx.query("select 1 from variantes where id = any($1::uuid[]) order by id for update", [variantes]);
+
+    const devolucion = await aplicarDevolucionEn(tx, actor, {
+      tipo: "devolucion",
+      ventaId: datos.ventaId,
+      operacionId: datos.operacionId,
+      motivo: `Cambio: ${datos.motivo}`,
+      medio: "cambio",
+      reingresa: datos.reingresa,
+      cantidades,
+      restringida,
+      omitirTope: true,
+    });
+    if (devolucion.estado !== "aplicada") throw new ErrorNegocio("Vuelve a abrir el cambio e inténtalo de nuevo.");
+    const saldo = devolucion.total;
+
+    const nueva: DatosVenta = {
+      ...datos.venta,
+      pagos: [...(esPositivo(saldo) ? [{ medio: "cambio" as const, valor: saldo }] : []), ...datos.venta.pagos],
+    };
+    const totalNuevo = calcular(datos.venta.lineas, []).total;
+    const sobra = cantidadMayor(saldo, totalNuevo);
+    // El saldo a favor solo sale como dinero si supera lo nuevo. Si no, el cambio sale solo del efectivo recibido.
+    const calculo = calcularPedido(nueva, sobra ? ["efectivo", "cambio"] : ["efectivo"]);
+    if (sobra && datos.venta.pagos.length > 0) throw new ErrorNegocio("No hay nada por pagar: el saldo a favor cubre la venta nueva.");
+    if (sobra && !ajustes[0].cambio_devuelve_dinero) {
+      throw new ErrorNegocio("Lo nuevo debe valer al menos lo devuelto: este negocio no devuelve dinero en los cambios.");
+    }
+    // El valor máximo del cajero se mide sobre el dinero que sale de la caja.
+    const tope = devolucion.reglas?.tope;
+    if (tope && cantidadMayor(saldo, sumarDinero([calculo.total, tope]))) {
+      throw new ErrorNegocio(`Solo puedes devolver hasta ${formatearDinero(tope)} en dinero. Para más, llama al dueño o al administrador.`);
+    }
+
+    const venta = await registrarVentaEn(tx, actor, nueva, calculo, datos.operacionId);
+    // Un identificador de venta que ya existía dejaría la devolución sin su venta: se deshace todo.
+    if (venta.estado !== "aplicada") throw new ErrorNegocio("Vuelve a abrir el cambio e inténtalo de nuevo.");
+    await registrarAuditoria(tx, {
+      tenantId: actor.tenantId,
+      usuarioId: actor.usuario.id,
+      accion: "venta.cambio",
+      entidad: "venta",
+      entidadId: datos.ventaId,
+      detalle: { devolucion: datos.operacionId, ventaNueva: venta.id, saldo, total: calculo.total },
+    });
+    return {
+      estado: "aplicada" as const,
+      ventaId: venta.id,
+      serie: venta.serie,
+      numero: venta.numero,
+      devolucion: { serie: devolucion.serie, numero: devolucion.numero, total: saldo },
+      cambio: calculo.cambio,
+    };
+  });
+}
+
+/** Lo que la caja necesita para un cambio: lo que aún se puede devolver, con lo ya devuelto para calcular exacto. */
+export async function datosCambio(actor: Actor, ventaId: string) {
+  exigir(actor, "ventas:registrar");
+  if (!z.uuid().safeParse(ventaId).success) return null;
+  const restringida = !puede(actor.usuario.rol, "ventas:devolver");
+  return conTenant(actor.tenantId, async (tx) => {
+    const { rows: ajustes } = await tx.query<{ permitir_cambios: boolean; cambio_devuelve_dinero: boolean }>(
+      "select permitir_cambios, cambio_devuelve_dinero from tenants where id = $1",
+      [actor.tenantId],
+    );
+    if (!ajustes[0].permitir_cambios) return null;
+    const { rows: ventas } = await tx.query<{ serie: string; numero: string; anulada: boolean }>(
+      `select v.serie, v.numero, exists (select 1 from devoluciones d where d.venta_id = v.id and d.tipo = 'anulacion') as anulada
+       from ventas v where v.id = $1`,
+      [ventaId],
+    );
+    if (!ventas[0] || ventas[0].anulada) return null;
+    let limites: { plazo: string; tope: string | null } | null = null;
+    if (restringida) {
+      try {
+        const r = await reglasCajero(tx, actor.tenantId, ventaId);
+        limites = { plazo: textoPlazo(r.plazo), tope: r.tope };
+      } catch (error) {
+        if (error instanceof ErrorNegocio) return null;
+        throw error;
+      }
+    }
+    const { rows: lineas } = await tx.query<{
+      id: string;
+      descripcion: string;
+      cantidad: string;
+      precio: string;
+      total: string;
+      impuesto: string;
+      devuelta: string;
+      devuelto_total: string;
+      devuelto_impuesto: string;
+    }>(
+      `select l.id, l.descripcion, l.cantidad, l.precio, l.total, l.impuesto,
+              coalesce(sum(d.cantidad), 0) as devuelta,
+              coalesce(sum(d.total), 0) as devuelto_total,
+              coalesce(sum(d.impuesto), 0) as devuelto_impuesto
+       from venta_lineas l left join devolucion_lineas d on d.venta_linea_id = l.id
+       where l.venta_id = $1 group by l.id
+       having l.cantidad > coalesce(sum(d.cantidad), 0)
+       order by l.descripcion, l.id`,
+      [ventaId],
+    );
+    if (lineas.length === 0) return null;
+    return { ventaId, serie: ventas[0].serie, numero: ventas[0].numero, lineas, devuelveDinero: ajustes[0].cambio_devuelve_dinero, limites };
+  });
 }
 
 export async function marcarRevisada(actor: Actor, ventaId: string) {
@@ -522,10 +703,15 @@ export async function obtenerVenta(actor: Actor, id: string) {
       vendida_en: Date;
       usuario: string;
       caja: string;
+      cambio_de_venta: string | null;
+      cambio_de_recibo: string | null;
     }>(
       `select v.id, v.serie, v.numero, v.origen, v.base, v.impuesto, v.descuento, v.total, v.cambio, v.motivo_descuento,
-              v.vendida_en, u.nombre as usuario, c.nombre as caja
+              v.vendida_en, u.nombre as usuario, c.nombre as caja,
+              o.id as cambio_de_venta, o.serie || '-' || o.numero as cambio_de_recibo
        from ventas v join usuarios u on u.id = v.usuario_id join cajas c on c.id = v.caja_id
+       left join devoluciones d on d.id = v.cambio_de
+       left join ventas o on o.id = d.venta_id
        where v.id = $1`,
       [id],
     );
@@ -545,7 +731,7 @@ export async function obtenerVenta(actor: Actor, id: string) {
        where l.venta_id = $1 group by l.id order by l.descripcion, l.id`,
       [id],
     );
-    const pagos = await tx.query<{ medio: (typeof MEDIOS_PAGO)[number]; valor: string }>(
+    const pagos = await tx.query<{ medio: MedioRegistrado; valor: string }>(
       "select medio, valor from pagos_venta where venta_id = $1 order by id",
       [id],
     );
@@ -556,12 +742,16 @@ export async function obtenerVenta(actor: Actor, id: string) {
       numero: string;
       total: string;
       motivo: string;
-      medio_reembolso: (typeof MEDIOS_PAGO)[number];
+      medio_reembolso: MedioRegistrado;
       creado_en: Date;
       usuario: string;
+      venta_cambio: string | null;
+      recibo_cambio: string | null;
     }>(
-      `select d.id, d.tipo, d.serie, d.numero, d.total, d.motivo, d.medio_reembolso, d.creado_en, u.nombre as usuario
+      `select d.id, d.tipo, d.serie, d.numero, d.total, d.motivo, d.medio_reembolso, d.creado_en, u.nombre as usuario,
+              n.id as venta_cambio, n.serie || '-' || n.numero as recibo_cambio
        from devoluciones d join usuarios u on u.id = d.usuario_id
+       left join ventas n on n.cambio_de = d.id
        where d.venta_id = $1 order by d.creado_en`,
       [id],
     );
@@ -597,10 +787,13 @@ export type ConfiguracionVentas = {
   plazo_devolucion_cajero_dias: number;
   tope_devolucion_cajero: string | null;
   revisar_devoluciones_cajero: boolean;
+  permitir_cambios: boolean;
+  cambio_devuelve_dinero: boolean;
 };
 
 const COLUMNAS_CONFIGURACION = `vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope,
-  cajero_devuelve, plazo_devolucion_cajero_dias, tope_devolucion_cajero, revisar_devoluciones_cajero`;
+  cajero_devuelve, plazo_devolucion_cajero_dias, tope_devolucion_cajero, revisar_devoluciones_cajero,
+  permitir_cambios, cambio_devuelve_dinero`;
 
 const dineroOpcional = (nombre: string) =>
   z.string().trim().transform((v) => v || null).pipe(campoDecimal(2, nombre).nullable()).optional();
@@ -628,6 +821,8 @@ const configuracionSchema = z.object({
     .optional(),
   topeDevolucionCajero: dineroOpcional("el tope de devolución"),
   revisarDevolucionesCajero: z.boolean().optional(),
+  permitirCambios: z.boolean().optional(),
+  cambioDevuelveDinero: z.boolean().optional(),
 });
 
 /** Solo cambia lo que llega. */
@@ -646,7 +841,9 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
          cajero_devuelve = coalesce($6, cajero_devuelve),
          plazo_devolucion_cajero_dias = coalesce($7, plazo_devolucion_cajero_dias),
          tope_devolucion_cajero = case when $8 then $9::numeric else tope_devolucion_cajero end,
-         revisar_devoluciones_cajero = coalesce($10, revisar_devoluciones_cajero)
+         revisar_devoluciones_cajero = coalesce($10, revisar_devoluciones_cajero),
+         permitir_cambios = coalesce($11, permitir_cambios),
+         cambio_devuelve_dinero = coalesce($12, cambio_devuelve_dinero)
        where id = $1 returning ${COLUMNAS_CONFIGURACION}`,
       [
         actor.tenantId,
@@ -659,6 +856,8 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
         datos.topeDevolucionCajero !== undefined,
         datos.topeDevolucionCajero ?? null,
         datos.revisarDevolucionesCajero ?? null,
+        datos.permitirCambios ?? null,
+        datos.cambioDevuelveDinero ?? null,
       ],
     );
     await registrarAuditoria(tx, {

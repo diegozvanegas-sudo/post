@@ -72,7 +72,7 @@ La última columna es el efectivo que debería haber en la caja después de cada
 1. **Cuadrar Nequi y tarjeta:** resuelto el 2026-11-16. El cierre cuadra efectivo, datáfono y transferencias por separado.
 2. **Ventas del día y ganancia:** resuelto el 2026-11-16 con **Resumen del día**. Los reportes de varios días siguen en la etapa 4.
 3. **Devoluciones con el dueño ausente:** resuelto el 2026-11-16. El dueño puede permitirlas, con plazo, valor máximo y revisión.
-4. **Cambios de producto:** son dos pasos, devolución y venta nueva, y la diferencia se calcula a mano.
+4. **Cambios de producto:** resuelto el 2026-11-16. Un solo paso desde la venta, con la diferencia calculada.
 5. **Producto que no está creado:** resuelto el 2026-11-16 con **Varios** y el precio libre. Un producto nuevo aparece en la caja solo al recargar o al empezar otra venta.
 6. **Garantías:** no se guarda a quién se le vendió ni la fecha de vencimiento de la garantía. El cliente debe traer el recibo.
 7. **Medios de pago:** Nequi y Daviplata entran como "Transferencia", sin separarlos.

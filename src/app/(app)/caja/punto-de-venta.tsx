@@ -1,9 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlmacenLocal, type DatosCaja, type DatosRecibo, type ProductoCaja, type Rango, type VentaEnCola } from "@/lib/almacen-local";
-import { calcularVenta, MEDIOS_PAGO, NOMBRE_MEDIO, sumarCantidades, type MedioPago } from "@/lib/calculo-venta";
+import { calcularSaldo, type DatosCambio } from "@/lib/cambio";
+import {
+  calcularVenta,
+  cantidadMayor,
+  MEDIOS_PAGO,
+  NOMBRE_MEDIO,
+  restarCantidades,
+  restarDinero,
+  sumarCantidades,
+  type EntradaPago,
+  type MedioPago,
+} from "@/lib/calculo-venta";
 import { esPositivo, formatearCantidad, formatearDinero, normalizarCantidad, normalizarDecimal, valorEditable } from "@/lib/decimal";
 import { CampoDinero } from "../campo-dinero";
 import { Recibo } from "./recibo";
@@ -14,6 +26,8 @@ type Props = {
   cajero: string;
   puedeDescontar: boolean;
   marca: { negocio: string; encabezado: string; pie: string };
+  /** Con un cambio de producto, la caja cobra la diferencia entre lo que se lleva y lo que devuelve. */
+  cambio: DatosCambio | null;
 };
 
 /** `precio` y `nota` solo se usan en productos con precio libre, que el cajero escribe al vender. */
@@ -56,7 +70,7 @@ async function enviarVenta(venta: VentaEnCola["venta"], usuarioId: string): Prom
 }
 
 /** Todo el cálculo sale de la misma función que usa el servidor. */
-function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[], notaObligatoria: boolean) {
+function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[], notaObligatoria: boolean, saldo?: string) {
   const entradas = [];
   for (const l of lineas) {
     const nombre = nombreDe(l.producto);
@@ -84,9 +98,18 @@ function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[
   }
   try {
     const sinPago = calcularVenta(entradas, []);
-    // Sin valor escrito, se entiende que paga exacto con el medio elegido.
-    const finales = llenos.length || !esPositivo(sinPago.total) ? llenos : [{ medio: pagos[0].medio, valor: sinPago.total }];
-    return { entradas, pagos: finales, resultado: calcularVenta(entradas, finales) };
+    if (saldo === undefined) {
+      // Sin valor escrito, se entiende que paga exacto con el medio elegido.
+      const finales = llenos.length || !esPositivo(sinPago.total) ? llenos : [{ medio: pagos[0].medio, valor: sinPago.total }];
+      return { entradas, pagos: finales as EntradaPago[], reales: finales, porPagar: sinPago.total, resultado: calcularVenta(entradas, finales) };
+    }
+    // En un cambio, el saldo a favor paga primero. Si alcanza, no se cobra nada más y lo que sobra sale en efectivo.
+    const cubre = !cantidadMayor(sinPago.total, saldo);
+    const porPagar = cubre ? "0.00" : restarDinero(sinPago.total, saldo);
+    const reales = cubre ? [] : llenos.length ? llenos : [{ medio: pagos[0].medio, valor: porPagar }];
+    const finales: EntradaPago[] = [...(esPositivo(saldo) ? [{ medio: "cambio" as const, valor: saldo }] : []), ...reales];
+    const conCambio = cantidadMayor(saldo, sinPago.total) ? (["efectivo", "cambio"] as const) : (["efectivo"] as const);
+    return { entradas, pagos: finales, reales, porPagar, resultado: calcularVenta(entradas, finales, [...conCambio]) };
   } catch (e) {
     if (e instanceof RangeError) return { problema: e.message };
     throw e;
@@ -102,7 +125,8 @@ async function prepararSinConexion() {
   listo.active?.postMessage({ tipo: "guardar", recursos });
 }
 
-export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marca }: Props) {
+export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marca, cambio }: Props) {
+  const router = useRouter();
   const almacen = useMemo(() => (typeof indexedDB === "undefined" ? null : new AlmacenLocal(tenantId, usuarioId)), [tenantId, usuarioId]);
   const navegadorEnLinea = useSyncExternalStore(suscribirConexion, () => navigator.onLine, () => true);
   const [falloRed, setFalloRed] = useState(false);
@@ -119,6 +143,11 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
   const [cobrando, setCobrando] = useState(false);
   const [recibo, setRecibo] = useState<DatosRecibo | null>(null);
   const [reabiertaId, setReabiertaId] = useState<string | null>(null);
+  // Cambio de producto. Los identificadores se conservan entre intentos: reintentar no lo repite.
+  const [devolverCant, setDevolverCant] = useState<Record<string, string>>({});
+  const [motivoCambio, setMotivoCambio] = useState("");
+  const [reingresaCambio, setReingresaCambio] = useState(true);
+  const [idsCambio] = useState(() => ({ operacion: crypto.randomUUID(), venta: crypto.randomUUID() }));
   const sincronizando = useRef(false);
   const cobrandoId = useRef<string | null>(null);
   const buscador = useRef<HTMLInputElement>(null);
@@ -258,12 +287,102 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     setLineas((actuales) => actuales.map((l) => (l.clave === clave ? { ...l, ...cambios } : l)));
   }
 
-  const calculo = armarCobro(lineas, pagos, datos?.ajustes?.notaPrecioLibreObligatoria ?? true);
+  const saldoCambio = cambio ? calcularSaldo(cambio.lineas, devolverCant) : null;
+  const problemaCambio = saldoCambio && "problema" in saldoCambio ? saldoCambio.problema : null;
+  const saldo = saldoCambio && "saldo" in saldoCambio ? saldoCambio.saldo : cambio ? "0.00" : undefined;
+  const calculo = armarCobro(lineas, pagos, datos?.ajustes?.notaPrecioLibreObligatoria ?? true, saldo);
+  const saldoCubre = saldo !== undefined && Boolean(calculo.resultado) && !cantidadMayor(calculo.resultado!.total, saldo);
+
+  function datosDelRecibo(serie: string, numero: string | null, vendidaEn: string): DatosRecibo | null {
+    if (!calculo.resultado) return null;
+    const { entradas, pagos: finales, resultado } = calculo;
+    return {
+      serie,
+      numero,
+      vendidaEn,
+      cajero,
+      lineas: lineas.map((l, i) => ({
+        descripcion: entradas[i].nota ? `${nombreDe(l.producto)}: ${entradas[i].nota}` : nombreDe(l.producto),
+        cantidad: entradas[i].cantidad,
+        precio: entradas[i].precio,
+        descuento: resultado.lineas[i].descuento,
+        total: resultado.lineas[i].total,
+      })),
+      base: resultado.base,
+      impuesto: resultado.impuesto,
+      descuento: resultado.descuento,
+      total: resultado.total,
+      cambio: resultado.cambio,
+      pagos: finales,
+      ...(cambio ? { cambioDe: `${cambio.serie}-${cambio.numero}` } : {}),
+    };
+  }
+
+  /** El cambio no pasa por la cola sin conexión: la devolución y la venta nueva se confirman juntas en el servidor. */
+  async function registrarCambio() {
+    setError(null);
+    if (!almacen || !cambio || !caja?.turno_id || !calculo.resultado || cobrando || !saldoCambio || "problema" in saldoCambio) return;
+    const { entradas, reales, resultado } = calculo;
+    if (saldoCambio.devolver.length === 0) return setError("Escribe cuánto devuelve el cliente.");
+    if (entradas.length === 0) return setError("Agrega lo que se lleva el cliente.");
+    if (motivoCambio.trim().length < 3) return setError("Escribe el motivo del cambio.");
+    if (esPositivo(resultado.faltante)) return setError(`Falta ${formatearDinero(resultado.faltante)} para cubrir la diferencia.`);
+    if (!resultado.cambioValido) return setError("El cambio solo se puede dar en efectivo.");
+    if (!cambio.devuelveDinero && cantidadMayor(saldoCambio.saldo, resultado.total)) {
+      return setError("Lo nuevo debe valer al menos lo devuelto: este negocio no devuelve dinero en los cambios.");
+    }
+    if (esPositivo(resultado.descuento) && motivoDescuento.trim().length === 0) return setError("Escribe el motivo del descuento.");
+    if (!navigator.onLine) return setError("El cambio necesita internet. Conéctate e inténtalo de nuevo.");
+
+    setCobrando(true);
+    try {
+      const vendidaEn = new Date().toISOString();
+      const cuerpo = {
+        operacionId: idsCambio.operacion,
+        ventaId: cambio.ventaId,
+        motivo: motivoCambio.trim(),
+        reingresa: reingresaCambio,
+        devolver: saldoCambio.devolver,
+        venta: {
+          id: idsCambio.venta,
+          dispositivoId: await almacen.dispositivoId(),
+          cajaId: caja.id,
+          turnoId: caja.turno_id,
+          numero: null,
+          origen: "en_linea",
+          vendidaEn,
+          motivoDescuento: motivoDescuento.trim(),
+          lineas: entradas,
+          pagos: reales,
+        },
+      };
+      let respuesta: Response;
+      try {
+        respuesta = await fetch("/api/caja/cambios", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-pos-usuario": usuarioId },
+          body: JSON.stringify(cuerpo),
+          signal: AbortSignal.timeout(TIEMPO_ESPERA_MS),
+        });
+      } catch {
+        return setError("No se pudo confirmar el cambio. Revisa la conexión y pulsa otra vez Registrar cambio: no se repetirá.");
+      }
+      if (respuesta.status === 401) {
+        setSesionVencida(true);
+        return setError("Tu sesión venció. Vuelve a ingresar para registrar el cambio.");
+      }
+      const r = await respuesta.json().catch(() => null);
+      if (!respuesta.ok || !r) return setError(r?.error ?? "No se pudo registrar el cambio.");
+      setRecibo(datosDelRecibo(r.serie, String(r.numero), vendidaEn));
+    } finally {
+      setCobrando(false);
+    }
+  }
 
   async function cobrar() {
     setError(null);
     if (!almacen || !caja?.turno_id || !calculo.resultado || cobrando) return;
-    const { entradas, pagos: finales, resultado } = calculo;
+    const { entradas, reales: finales, resultado } = calculo;
     if (entradas.length === 0) return setError("Agrega al menos un producto.");
     if (esPositivo(resultado.faltante)) return setError(`Falta ${formatearDinero(resultado.faltante)} para cubrir el total.`);
     if (!resultado.cambioValido) return setError("El cambio solo se puede dar en efectivo.");
@@ -383,6 +502,8 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
   }
 
   function nuevaVenta() {
+    // Terminado un cambio, la caja vuelve a vender normal.
+    if (cambio) return router.replace("/caja");
     setRecibo(null);
     void cargarDatos().then(sincronizar);
     setTimeout(() => buscador.current?.focus(), 0);
@@ -408,7 +529,8 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
       <div className="space-y-4">
         {estado}
         <h1 className="no-imprimir text-2xl font-bold">
-          Venta registrada{esPositivo(recibo.cambio) && ` · Cambio: ${formatearDinero(recibo.cambio)}`}
+          {cambio ? "Cambio registrado" : "Venta registrada"}
+          {esPositivo(recibo.cambio) && ` · ${cambio ? "Entrega" : "Cambio"}: ${formatearDinero(recibo.cambio)}`}
         </h1>
         <Recibo datos={recibo} marca={marca} />
         <div className="no-imprimir flex flex-wrap gap-3">
@@ -423,7 +545,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     <div className="space-y-4">
       {estado}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Caja</h1>
+        <h1 className="text-2xl font-bold">{cambio ? "Cambio de productos" : "Caja"}</h1>
         <div className="flex flex-wrap items-center gap-3">
           {datos && datos.cajas.length > 1 && (
             <label className="flex items-center gap-2 font-medium">
@@ -485,6 +607,51 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
       ) : (
         <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
           <section aria-label="Productos de la venta" className="space-y-3">
+            {cambio && (
+              <section aria-labelledby="titulo-cambio" className="space-y-3 rounded-lg border border-linea p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="titulo-cambio" className="text-lg font-semibold">Lo que devuelve, de la venta {cambio.serie}-{cambio.numero}</h2>
+                  <Link href={`/ventas/${cambio.ventaId}`} className="underline">Cancelar el cambio</Link>
+                </div>
+                <p className="text-suave">
+                  Escribe cuánto devuelve y luego agrega abajo lo que se lleva.
+                  {cambio.limites && ` Puedes cambiar ${cambio.limites.plazo}`}
+                  {cambio.limites?.tope && `, y entregar hasta ${formatearDinero(cambio.limites.tope)} en dinero`}
+                  {cambio.limites && "."}
+                  {!cambio.devuelveDinero && " Lo nuevo debe valer al menos lo devuelto."}
+                </p>
+                <ul className="divide-y divide-linea">
+                  {cambio.lineas.map((l) => (
+                    <li key={l.id} className="flex flex-wrap items-end justify-between gap-3 py-2">
+                      <span>
+                        {l.descripcion}
+                        <span className="block text-suave tabular-nums">
+                          {formatearDinero(l.precio)} · quedan {formatearCantidad(restarCantidades(l.cantidad, l.devuelta))}
+                        </span>
+                      </span>
+                      <label className="w-28 font-medium">
+                        Devuelve
+                        <input
+                          aria-label={`Devuelve ${l.descripcion}`}
+                          value={devolverCant[l.id] ?? ""}
+                          onChange={(e) => setDevolverCant((a) => ({ ...a, [l.id]: e.target.value }))}
+                          inputMode="decimal"
+                          className="campo"
+                        />
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                <label className="block font-medium">
+                  Motivo del cambio
+                  <input value={motivoCambio} onChange={(e) => setMotivoCambio(e.target.value)} maxLength={300} className="campo" />
+                </label>
+                <label className="flex min-h-11 items-center gap-2">
+                  <input type="checkbox" checked={reingresaCambio} onChange={(e) => setReingresaCambio(e.target.checked)} className="size-5" />
+                  Lo devuelto vuelve al inventario
+                </label>
+              </section>
+            )}
             <form role="search" onSubmit={alEnviarBusqueda}>
               <label className="block font-medium">
                 Buscar o escanear un producto
@@ -592,7 +759,19 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
             {calculo.resultado && (
               <p className="text-suave tabular-nums">Incluye impuesto por {formatearDinero(calculo.resultado.impuesto)}</p>
             )}
-            {pagos.map((p, i) => (
+            {saldo !== undefined && (
+              <dl className="grid grid-cols-2 gap-x-2 tabular-nums">
+                <dt>Saldo a favor</dt>
+                <dd className="text-right">
+                  <output aria-label="Saldo a favor">{formatearDinero(saldo)}</output>
+                </dd>
+                <dt className="text-lg font-semibold">Por pagar</dt>
+                <dd className="text-right text-lg font-semibold">
+                  <output aria-label="Por pagar">{formatearDinero(calculo.porPagar ?? "0")}</output>
+                </dd>
+              </dl>
+            )}
+            {!saldoCubre && pagos.map((p, i) => (
               <div key={i} className="grid grid-cols-2 gap-3">
                 <label className="block font-medium">
                   Medio de pago
@@ -614,7 +793,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                 </label>
               </div>
             ))}
-            <div className="flex gap-4">
+            <div className={`flex gap-4 ${saldoCubre ? "hidden" : ""}`}>
               {pagos.length < 4 && (
                 <button className="min-h-11 cursor-pointer underline" onClick={() => setPagos((a) => [...a, { medio: "tarjeta", valor: "" }])}>
                   Agregar otro medio
@@ -634,14 +813,22 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
             )}
             {calculo.resultado && esPositivo(calculo.resultado.cambio) && (
               <p className="flex items-baseline justify-between text-lg font-semibold">
-                <span>Cambio</span>
+                <span>{saldoCubre ? "Entregar al cliente en efectivo" : "Cambio"}</span>
                 <span className="tabular-nums">{formatearDinero(calculo.resultado.cambio)}</span>
               </p>
             )}
-            {(calculo.problema || error) && <p role="alert" className="text-error">{calculo.problema ?? error}</p>}
-            <button className="boton w-full text-lg" onClick={cobrar} disabled={cobrando || Boolean(calculo.problema)}>
-              {cobrando ? "Registrando…" : "Cobrar"}
-            </button>
+            {(problemaCambio || calculo.problema || error) && (
+              <p role="alert" className="text-error">{problemaCambio ?? calculo.problema ?? error}</p>
+            )}
+            {cambio ? (
+              <button className="boton w-full text-lg" onClick={registrarCambio} disabled={cobrando || Boolean(calculo.problema || problemaCambio)}>
+                {cobrando ? "Registrando…" : "Registrar cambio"}
+              </button>
+            ) : (
+              <button className="boton w-full text-lg" onClick={cobrar} disabled={cobrando || Boolean(calculo.problema)}>
+                {cobrando ? "Registrando…" : "Cobrar"}
+              </button>
+            )}
           </section>
         </div>
       )}

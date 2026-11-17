@@ -1,5 +1,17 @@
 # Cambios
 
+## 2026-11-16 — Cambio de producto en un solo paso
+
+**Añadido**
+
+- **Cambiar productos** en cada venta: la caja devuelve lo que trae el cliente, cobra o entrega la diferencia y registra todo junto. Migración `0009_cambios.sql`: ejecuta `npm run db:migrar`.
+- En **Configurar ventas**: permitir cambios y decidir si la diferencia a favor del cliente se entrega en efectivo.
+- El recibo y la venta muestran de qué venta viene un cambio.
+
+**Corregido durante la construcción**
+
+- Una prueba encontró que el saldo a favor podía salir como efectivo aunque el cliente pagara de más con tarjeta. Ahora solo sale cuando supera lo nuevo.
+
 ## 2026-11-16 — Devoluciones con el dueño ausente
 
 **Añadido**

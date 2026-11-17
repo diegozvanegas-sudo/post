@@ -53,6 +53,8 @@ export async function configurarVentasAccion(_previo: EstadoFormulario, formular
     plazoDevolucionCajeroDias: String(formulario.get("plazoDevolucionCajeroDias") ?? ""),
     topeDevolucionCajero: String(formulario.get("topeDevolucionCajero") ?? ""),
     revisarDevolucionesCajero: marcada("revisarDevolucionesCajero"),
+    permitirCambios: marcada("permitirCambios"),
+    cambioDevuelveDinero: marcada("cambioDevuelveDinero"),
   };
   return ejecutar(() => guardarConfiguracionVentas(contexto, entrada), "Configuración guardada.", formulario);
 }

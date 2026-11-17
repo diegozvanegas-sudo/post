@@ -185,3 +185,9 @@
 - **Motivo:** en una tienda con un solo empleado, un cambio de producto se detenía hasta que llegara el dueño.
 - **Alternativas evaluadas:** una clave del dueño en la caja, que obliga a dársela al cajero o a estar presente.
 - **Consecuencias:** viene apagado. El dueño fija plazo, valor máximo y si cada devolución queda por revisar. Anular sigue siendo solo de dueño y administrador. El plazo se cuenta en días de Colombia sobre la fecha de la venta.
+
+## 2026-11-16 — El cambio es una devolución y una venta en una sola transacción
+
+- **Motivo:** el cajero calculaba la diferencia a mano y hacía dos operaciones, con riesgo de dejar una sin la otra.
+- **Alternativas evaluadas:** una nota de crédito que el cliente usa después, que pide guardar saldos por cliente.
+- **Consecuencias:** el saldo a favor viaja con un medio interno que se compensa solo y no se cuenta en el cierre. La diferencia a favor del cliente sale en efectivo, y el negocio puede prohibirla. Requiere conexión. Los cambios usan los permisos y límites de las devoluciones.

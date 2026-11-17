@@ -45,6 +45,7 @@ Hay varias capas, de modo que un error en una no expone datos:
 - El identificador de venta se valida dentro del negocio. El mismo identificador en otro negocio es otra venta y no revela la primera.
 - Los datos que la caja guarda en el dispositivo no incluyen costos.
 - Un cajero solo devuelve si el negocio lo activó, dentro del plazo y el valor máximo configurados. Las pruebas cubren el reintento, el plazo, el tope, el aislamiento y que no pueda anular.
+- El medio interno `cambio` solo lo usa el servidor dentro de un cambio. Una venta normal no lo acepta, y el saldo solo sale como dinero si supera lo nuevo.
 - El resumen del día exige `reportes:ver_dia`, que solo tienen dueño y administrador. La fecha se valida antes de consultar y viaja como parámetro.
 
 **Riesgos conocidos**

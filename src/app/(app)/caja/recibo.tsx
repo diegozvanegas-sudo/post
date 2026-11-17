@@ -19,6 +19,12 @@ export function Recibo({ datos, marca }: { datos: DatosRecibo; marca: Marca }) {
         <dd className="text-right">{new Date(datos.vendidaEn).toLocaleString("es-CO")}</dd>
         <dt>Atendió</dt>
         <dd className="text-right">{datos.cajero}</dd>
+        {datos.cambioDe && (
+          <>
+            <dt>Cambio de</dt>
+            <dd className="text-right">{datos.cambioDe}</dd>
+          </>
+        )}
       </dl>
       <table className="w-full text-left">
         <thead>

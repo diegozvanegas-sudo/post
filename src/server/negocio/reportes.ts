@@ -85,7 +85,10 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
          select 'efectivo', -cambio from dia_ventas where cambio > 0
          union all
          select medio_reembolso, -total from dia_devoluciones
-       ) m group by medio
+       ) m
+       -- El saldo a favor de un cambio entra y sale en la misma operación: no es dinero.
+       where medio <> 'cambio'
+       group by medio
        order by array_position(array['efectivo', 'tarjeta', 'transferencia', 'otro'], medio)`,
       [fecha],
     );

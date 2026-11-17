@@ -91,6 +91,28 @@ export function FormularioVentas({ configuracion }: { configuracion: Configuraci
         </label>
       </fieldset>
 
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Cambios de producto</legend>
+        <p className="text-suave">
+          Desde una venta, <strong>Cambiar productos</strong> devuelve lo que el cliente trae y cobra la diferencia con lo nuevo, en un solo paso.
+          Puede hacerlo quien puede devolver, con sus mismos límites.
+        </p>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input name="permitirCambios" type="checkbox" defaultChecked={marcada("permitirCambios", configuracion.permitir_cambios)} className="size-5" />
+          Permitir cambios de producto
+        </label>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input
+            name="cambioDevuelveDinero"
+            type="checkbox"
+            defaultChecked={marcada("cambioDevuelveDinero", configuracion.cambio_devuelve_dinero)}
+            className="size-5"
+          />
+          Si lo nuevo vale menos, entregar la diferencia en efectivo
+        </label>
+        <p className="text-suave">Si lo desmarcas, lo nuevo debe valer al menos lo que devuelve el cliente.</p>
+      </fieldset>
+
       <Aviso estado={estado} />
       <button className="boton" disabled={enviando}>{enviando ? "Guardando…" : "Guardar"}</button>
     </form>

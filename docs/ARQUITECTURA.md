@@ -100,6 +100,8 @@ cajas ─┬─ rangos_consecutivos
 
 **Devoluciones del cajero.** Sin `ventas:devolver`, quien tiene `ventas:registrar` puede devolver si `tenants.cajero_devuelve` está activo. El permiso se comprueba antes de validar. El plazo y el valor máximo se comprueban dentro de la transacción, con la venta bloqueada, y la revisión se escribe en esa misma transacción.
 
+**Cambio de producto.** `cambiarProductos` abre una sola transacción. Bloquea en orden todas las variantes, las devueltas y las nuevas, para que dos cambios no se traben entre sí. Luego aplica la devolución con el medio interno `cambio` y registra la venta nueva, que paga con ese saldo y apunta a la devolución en `ventas.cambio_de`. Si algo falla, no queda nada. El identificador de la devolución hace seguro reintentarlo. El saldo solo puede salir como efectivo cuando supera lo nuevo. El medio `cambio` no se acepta en una venta normal, y la página `/caja?cambio=` no la guarda el service worker.
+
 **Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en hora de Colombia dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
 
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).

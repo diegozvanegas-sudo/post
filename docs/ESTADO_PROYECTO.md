@@ -27,7 +27,8 @@
 - Ventas en `/ventas`: consulta, anulación, devolución parcial y revisión de ventas marcadas.
 - Producto **Varios** y precio libre en cualquier producto, con descripción obligatoria y tope de revisión configurables.
 - Devoluciones del cajero cuando el dueño lo activa, con plazo, valor máximo y revisión configurables.
-- Configuración de ventas en `/configuracion/ventas`: existencias, precio libre y devoluciones del cajero.
+- Cambio de producto en un solo paso desde la venta, con la diferencia cobrada o entregada en efectivo.
+- Configuración de ventas en `/configuracion/ventas`: existencias, precio libre, devoluciones del cajero y cambios.
 
 ## Entorno
 
@@ -55,6 +56,7 @@
 - Los ajustes de inventario y la importación siguen sin aceptar pesos como `1,250`.
 - Nequi y Daviplata se registran y se cuadran juntos como Transferencia. El medio Otro no se cuadra en el cierre.
 - El resumen usa siempre la hora de Colombia.
+- El cambio de producto requiere conexión.
 - Las acciones de caja no verifican la función `venta_mostrador`, solo las pantallas y las rutas `/api/caja`. No es un riesgo entre negocios, porque los datos siguen aislados.
 
 **Deuda conocida**
@@ -71,7 +73,6 @@
 
 **Lo que falta para una tienda real, según [CASOS_REALES.md](CASOS_REALES.md)**
 
-- Cambios de producto en un solo paso.
 
 ## Problemas conocidos
 
@@ -83,4 +84,4 @@
 
 Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-16): 206 de 206 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 59 de 59 comprobaciones de la caja en Chrome y 48 de 48 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Última verificación (2026-11-16): 215 de 215 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 59 de 59 comprobaciones de la caja en Chrome y 52 de 52 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.

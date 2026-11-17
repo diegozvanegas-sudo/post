@@ -7,7 +7,7 @@ import { esPositivo, formatearDinero } from "@/lib/decimal";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
-import { obtenerVenta, reglasDevolucion } from "@/server/negocio/ventas";
+import { datosCambio, obtenerVenta, reglasDevolucion } from "@/server/negocio/ventas";
 import { BotonImprimir, BotonRevisada, FormularioAnular, FormularioDevolver } from "./formularios";
 
 export default async function PaginaVenta({ params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +24,7 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
     .filter((l) => esPositivo(l.pendiente));
   const porRevisar = venta.revisiones.filter((r) => !r.revisada_en);
   const devolucion = await reglasDevolucion(contexto, venta.id);
+  const cambiable = puede(usuario.rol, "ventas:registrar") && (await datosCambio(contexto, venta.id)) !== null;
 
   return (
     <>
@@ -36,6 +37,9 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
+          {cambiable && !anulada && pendientes.length > 0 && (
+            <Link href={`/caja?cambio=${venta.id}`} className="boton">Cambiar productos</Link>
+          )}
           <BotonImprimir />
           <Link href="/ventas" className="boton-secundario">Volver a ventas</Link>
         </div>
@@ -63,10 +67,16 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
           total: venta.total,
           cambio: venta.cambio,
           pagos: venta.pagos,
+          ...(venta.cambio_de_recibo ? { cambioDe: venta.cambio_de_recibo } : {}),
         }}
       />
 
       {venta.motivo_descuento && <p className="no-imprimir">Motivo del descuento: {venta.motivo_descuento}</p>}
+      {venta.cambio_de_venta && (
+        <p className="no-imprimir">
+          Viene de un cambio de la venta <Link href={`/ventas/${venta.cambio_de_venta}`} className="underline">{venta.cambio_de_recibo}</Link>.
+        </p>
+      )}
 
       {venta.devoluciones.length > 0 && (
         <section aria-labelledby="titulo-documentos" className="no-imprimir space-y-2">
@@ -77,6 +87,12 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
                 <strong>{d.tipo === "anulacion" ? "Anulación" : "Devolución"} D{d.serie}-{d.numero}</strong> · {formatearDinero(d.total)} en {NOMBRE_MEDIO[d.medio_reembolso]}
                 <br />
                 {d.motivo} · {d.usuario} · {d.creado_en.toLocaleString("es-CO")}
+                {d.venta_cambio && (
+                  <>
+                    {" · "}
+                    Se llevó: <Link href={`/ventas/${d.venta_cambio}`} className="underline">venta {d.recibo_cambio}</Link>
+                  </>
+                )}
               </li>
             ))}
           </ul>

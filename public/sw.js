@@ -54,7 +54,8 @@ self.addEventListener("fetch", (evento) => {
         .then(async (respuesta) => {
           // Una redirección significa que no hay sesión: la copia guardada ya no aplica.
           if (respuesta.redirected) await caches.delete(PAGINAS);
-          else if (respuesta.ok) await (await caches.open(PAGINAS)).put(RUTA_CAJA, respuesta.clone());
+          // Solo la caja normal: un cambio (/caja?cambio=) depende de una venta y requiere conexión.
+          else if (respuesta.ok && !url.search) await (await caches.open(PAGINAS)).put(RUTA_CAJA, respuesta.clone());
           return respuesta;
         })
         .catch(async () => (await caches.match(RUTA_CAJA)) ?? Response.error()),

@@ -395,6 +395,30 @@ await caso("18c. El dueño no está y el cliente devuelve lo de Varios", async (
   ok(/hecha por .*No era la pila/.test(revision), "la devolución del cajero queda por revisar para el dueño");
 });
 
+// El caso 16 subió el cargador a 50.000.
+await caso("18d. Cambio: devuelve los audífonos y se lleva un cargador", async () => {
+  await abrirVenta(c, "$ 89.000");
+  await c.getByRole("link", { name: "Cambiar productos" }).click();
+  await c.getByRole("heading", { name: "Cambio de productos" }).waitFor();
+  await c.getByLabel(/Devuelve Audífonos/).fill("1");
+  await c.getByLabel("Motivo del cambio").fill("No le gustó el sonido");
+  await agregar(c, "7709990000011");
+  await esperarTotal(c, "50.000");
+  ok((await c.getByLabel("Saldo a favor").innerText()).includes("89.000"), "el saldo a favor es lo que devuelve");
+  const cobro = await c.getByRole("region", { name: "Cobro" }).innerText();
+  ok(/Entregar al cliente en efectivo\s*\$ 39\.000/.test(cobro), "la caja calcula la diferencia que se le entrega");
+  await c.getByRole("button", { name: "Registrar cambio" }).click();
+  await c.getByRole("heading", { name: /Cambio registrado/ }).waitFor({ timeout: 15000 });
+  const recibo = await c.getByLabel("Recibo").innerText();
+  ok(recibo.includes("Cambio de") && recibo.includes("Saldo a favor de un cambio"), "el recibo dice de qué venta viene el cambio");
+  await c.screenshot({ path: `${DIR}/cambio.png`, fullPage: true });
+  efectivo -= 39000;
+  await c.getByRole("button", { name: "Nueva venta" }).click();
+  await c.getByRole("heading", { name: "Caja", exact: true }).waitFor();
+  const stock = await existencias(c);
+  ok(stock["AUD-N"] === 4 && stock["CAR-20"] === 6, "los audífonos vuelven y el cargador sale, en un solo paso");
+});
+
 await caso("19. La caja de otra pantalla quedó cerrada", async () => {
   await abrirCaja(d);
   await agregar(d, "vidrio", VID_S);
@@ -423,7 +447,7 @@ await caso("19. La caja de otra pantalla quedó cerrada", async () => {
 
 await caso("20. Al final del día todo cuadra", async () => {
   const stock = await existencias(c);
-  const esperado = { "FOR-N": 8, "FOR-A": 4, "FOR-S": 4, "CAR-20": 7, "CAB-C": 10, "AUD-N": 3, "VID-I": 13, "VID-S": 10 };
+  const esperado = { "FOR-N": 8, "FOR-A": 4, "FOR-S": 4, "CAR-20": 6, "CAB-C": 10, "AUD-N": 4, "VID-I": 13, "VID-S": 10 };
   for (const [sku, n] of Object.entries(esperado)) ok(stock[sku] === n, `${sku}: esperado ${n}, sistema ${stock[sku]}`);
 });
 

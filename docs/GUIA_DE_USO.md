@@ -257,6 +257,18 @@ En **Ventas** puedes buscar por número de recibo, filtrar las que están por re
 
 La venta original nunca cambia. Se crea un documento nuevo con motivo, usuario y fecha. El dinero sale del turno abierto de la caja de esa venta, así que debe estar abierta.
 
+### Cambiar un producto
+
+Cuando el cliente trae algo y se lleva otra cosa, se hace en un solo paso:
+
+1. Abre la venta en **Ventas** y pulsa **Cambiar productos**.
+2. En **Lo que devuelve**, escribe cuánto devuelve de cada producto, el **Motivo del cambio** y si vuelve al inventario.
+3. Escanea o busca lo que se lleva.
+4. La caja muestra el **Saldo a favor** y lo que queda **Por pagar**. Si lo nuevo vale más, cobra la diferencia con cualquier medio. Si vale menos, muestra cuánto **Entregar al cliente en efectivo**.
+5. Pulsa **Registrar cambio**. El recibo nuevo dice **Cambio de** y la venta original.
+
+La devolución y la venta nueva quedan juntas o no queda ninguna. Pulsar otra vez después de un fallo de conexión no repite el cambio. Necesita internet. Puede hacerlo quien puede devolver, con sus mismos límites; para el cajero, el valor máximo se mide sobre el dinero que se le entrega al cliente. El saldo a favor aparece como medio **Saldo a favor de un cambio**: se compensa solo y el cierre no lo pide contar.
+
 **Cuando el dueño no está:** si en **Configurar ventas** se activa **El cajero puede devolver productos**, el cajero ve **Devolver productos** en la venta, con su plazo y su valor máximo. Anular sigue siendo solo del dueño y del administrador. Cada devolución del cajero queda **Por revisar**, con su nombre y el motivo, salvo que el dueño lo desactive.
 
 ### Configurar ventas
@@ -272,6 +284,8 @@ En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
 | Plazo en días | 30 | Hasta cuántos días después de la venta puede devolver el cajero. 0 es solo el mismo día, en hora de Colombia |
 | Valor máximo por devolución | Vacío | Lo máximo que el cajero puede devolver de una vez. Vacío, sin límite |
 | Dejar por revisar cada devolución del cajero | Sí | El dueño la ve en **Ventas → Solo por revisar** |
+| Permitir cambios de producto | Sí | Muestra **Cambiar productos** en cada venta |
+| Si lo nuevo vale menos, entregar la diferencia en efectivo | Sí | Si lo desmarcas, lo nuevo debe valer al menos lo devuelto |
 
 ### Lo provisional
 

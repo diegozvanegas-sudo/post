@@ -1,4 +1,4 @@
-import type { MedioPago } from "@/lib/calculo-venta";
+import type { MedioPago, MedioRegistrado } from "@/lib/calculo-venta";
 
 // Lo que debe sobrevivir a cerrar el navegador o apagar el equipo. Cada usuario de cada negocio
 // tiene su propia base, para que una venta nunca se sincronice a nombre de otra persona.
@@ -35,7 +35,9 @@ export type DatosRecibo = {
   descuento: string;
   total: string;
   cambio: string;
-  pagos: { medio: MedioPago; valor: string }[];
+  pagos: { medio: MedioRegistrado; valor: string }[];
+  /** En un cambio de producto: la devolución que originó esta venta. */
+  cambioDe?: string;
 };
 
 export type VentaEnviable = {

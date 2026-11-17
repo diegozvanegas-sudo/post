@@ -26,11 +26,15 @@ const texto = (valor: bigint) => deEntero(valor, 2);
 export const MEDIOS_PAGO = ["efectivo", "tarjeta", "transferencia", "otro"] as const;
 export type MedioPago = (typeof MEDIOS_PAGO)[number];
 
-export const NOMBRE_MEDIO: Record<MedioPago, string> = {
+/** "cambio" no se elige al cobrar: es el saldo a favor de un cambio de producto, que entra y sale en la misma operación. */
+export type MedioRegistrado = MedioPago | "cambio";
+
+export const NOMBRE_MEDIO: Record<MedioRegistrado, string> = {
   efectivo: "Efectivo",
   tarjeta: "Tarjeta",
   transferencia: "Transferencia",
   otro: "Otro",
+  cambio: "Saldo a favor de un cambio",
 };
 
 export function mismoDinero(a: string, b: string) {
@@ -39,6 +43,10 @@ export function mismoDinero(a: string, b: string) {
 
 export function sumarDinero(valores: string[]) {
   return texto(valores.reduce((suma, v) => suma + dinero(v), CERO));
+}
+
+export function restarDinero(a: string, b: string) {
+  return texto(dinero(a) - dinero(b));
 }
 
 export function sumarCantidades(valores: string[]) {
@@ -65,13 +73,14 @@ export function calcularLinea(linea: EntradaLinea) {
   return { bruto: texto(bruto), descuento: texto(descuento), base: texto(base), impuesto: texto(total - base), total: texto(total) };
 }
 
-export type EntradaPago = { medio: MedioPago; valor: string };
+export type EntradaPago = { medio: MedioRegistrado; valor: string };
 
-export function calcularVenta(lineas: EntradaLinea[], pagos: EntradaPago[]) {
+/** `mediosConCambio`: de qué medios puede salir el cambio. En un cambio de producto, también del saldo a favor. */
+export function calcularVenta(lineas: EntradaLinea[], pagos: EntradaPago[], mediosConCambio: MedioRegistrado[] = ["efectivo"]) {
   const calculadas = lineas.map(calcularLinea);
   const total = dinero(sumarDinero(calculadas.map((l) => l.total)));
   const pagado = pagos.reduce((suma, p) => suma + dinero(p.valor), CERO);
-  const efectivo = pagos.filter((p) => p.medio === "efectivo").reduce((suma, p) => suma + dinero(p.valor), CERO);
+  const efectivo = pagos.filter((p) => mediosConCambio.includes(p.medio)).reduce((suma, p) => suma + dinero(p.valor), CERO);
   const cambio = pagado > total ? pagado - total : CERO;
   return {
     lineas: calculadas,
