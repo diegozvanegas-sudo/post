@@ -1,5 +1,12 @@
 # Cambios
 
+## 2026-11-16 — Pesos con coma y verificación de la venta en mostrador
+
+**Cambiado**
+
+- Los ajustes de inventario, el stock mínimo y la importación aceptan pesos como `1,250`, igual que la caja.
+- Las acciones de caja, turnos, devoluciones y configuración de ventas rechazan la operación si el negocio no tiene activa la venta en mostrador. Antes solo lo exigían las pantallas y las rutas `/api/caja`.
+
 ## 2026-11-16 — Zona horaria por negocio
 
 **Añadido**

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { campoDecimal } from "@/lib/decimal";
+import { campoCantidad, campoDecimal } from "@/lib/decimal";
 import { puede, type Permiso } from "@/lib/permisos";
 import type { Actor } from "@/server/auth/sesiones";
 import { registrarAuditoria } from "@/server/auditoria";
@@ -60,7 +60,7 @@ export const datosVarianteSchema = z.object({
   codigoBarras: textoOpcional,
   precio: campoDecimal(2, "el precio"),
   costo: z.string().trim().default("").transform((v) => v || null).pipe(campoDecimal(2, "el costo").nullable()),
-  stockMinimo: z.string().trim().default("").transform((v) => v || "0").pipe(campoDecimal(3, "el stock mínimo")),
+  stockMinimo: z.string().trim().default("").transform((v) => v || "0").pipe(campoCantidad("el stock mínimo")),
 });
 
 const datosProductoSchema = z.object({

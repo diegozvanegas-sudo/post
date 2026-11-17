@@ -105,7 +105,7 @@ El dueño puede gestionar a todos los usuarios, menos su propia cuenta. El admin
 
 **Dinero en pantalla:** escribe solo los números. El sistema agrega los puntos de miles mientras escribes: `500000` se ve `500.000`. Los centavos van con coma, como `1.500,50`. Aplica a precio, costo, dinero de caja, pagos y descuentos.
 
-**Archivos CSV y cantidades:** van **sin separador de miles**, como `1500` o `1500,50`. Ahí un valor como `1.500` se rechaza, porque podría significar mil quinientos o uno y medio. Las cantidades admiten hasta 3 decimales cuando la parte entera es cero, como `0,250`; para otros valores usa hasta 2, como `12,5`. En la caja y en las devoluciones también puedes escribir un peso con coma y 3 decimales, como `1,250`; en los ajustes de inventario todavía no.
+**Archivos CSV y cantidades:** van **sin separador de miles**, como `1500` o `1500,50`. Ahí un valor como `1.500` se rechaza, porque podría significar mil quinientos o uno y medio. Las cantidades admiten hasta 3 decimales con coma, como `0,250` o `1,250`: en la caja, las devoluciones, los ajustes de inventario, el stock mínimo y la importación. Con punto, `1.250` se sigue rechazando.
 
 ## Crear y editar productos
 

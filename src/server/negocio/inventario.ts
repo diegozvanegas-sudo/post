@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { campoDecimal, esPositivo } from "@/lib/decimal";
+import { campoCantidad, esPositivo } from "@/lib/decimal";
 import type { Actor } from "@/server/auth/sesiones";
 import { registrarAuditoria } from "@/server/auditoria";
 import { conTenant, type Tx } from "@/server/db/pool";
@@ -11,7 +11,7 @@ const ajusteSchema = z.object({
   bodegaId: z.uuid("Elige una bodega"),
   varianteId: z.uuid("Elige un producto"),
   direccion: z.enum(["entrada", "salida"], "Elige si es entrada o salida"),
-  cantidad: campoDecimal(3, "la cantidad"),
+  cantidad: campoCantidad("la cantidad"),
   motivo: z.string("Escribe el motivo del ajuste").trim().min(3, "Escribe el motivo del ajuste").max(300),
 });
 

@@ -53,10 +53,8 @@
 - Un número de recibo se pierde si la venta en línea se rechaza.
 - El service worker solo se activa en producción (`npm run build` y `npm start`), no con `npm run dev`.
 - Sin pruebas con lector de códigos ni impresora físicos. La impresión se revisó en el modo de impresión de Chrome y en PDF de 80 mm.
-- Los ajustes de inventario y la importación siguen sin aceptar pesos como `1,250`.
-- Nequi y Daviplata se registran y se cuadran juntos como Transferencia. El medio Otro no se cuadra en el cierre.
+- Nequi y Daviplata se registran y se cuadran juntos como Transferencia.
 - El cambio de producto requiere conexión.
-- Las acciones de caja no verifican la función `venta_mostrador`, solo las pantallas y las rutas `/api/caja`. No es un riesgo entre negocios, porque los datos siguen aislados.
 
 **Deuda conocida**
 
@@ -83,4 +81,4 @@
 
 Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-16): 228 de 228 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 59 de 59 comprobaciones de la caja en Chrome y 52 de 52 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Última verificación (2026-11-16): 230 de 230 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 59 de 59 comprobaciones de la caja en Chrome y 52 de 52 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.

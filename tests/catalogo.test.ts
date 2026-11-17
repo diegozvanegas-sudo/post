@@ -243,6 +243,29 @@ describe("catálogo", () => {
   });
 });
 
+describe("pesos con coma en inventario e importación", () => {
+  it("un ajuste acepta 1,250 kg y sigue rechazando el punto ambiguo", async () => {
+    const e = await escenario();
+    const { varianteId } = (await crearProducto(e.dueno, producto(e, { unidad: "kg", stockMinimo: "0,500" })))!;
+    await registrarAjuste(e.dueno, ajuste(e, varianteId, "entrada", "1,250"));
+    expect(await existencia(e, varianteId)).toBe("1.250");
+    await expect(registrarAjuste(e.dueno, ajuste(e, varianteId, "entrada", "1.250"))).rejects.toThrow(/cantidad/);
+    const fila = (await listarCatalogo(e.dueno, { busqueda: "" })).filas.find((f) => f.variante_id === varianteId);
+    expect(fila?.stock_minimo).toBe("0.500");
+  });
+
+  it("la importación acepta existencias como 1,250", async () => {
+    const e = await escenario();
+    const archivo = [
+      "producto;categoria;impuesto;unidad;variante;sku;codigo_barras;precio;costo;stock_minimo;existencia_inicial",
+      "Queso;;Sin IVA;kg;;Q1;;18000;;0,500;1,250",
+    ].join("\n");
+    expect(await importarCatalogo(e.dueno, archivo, false)).toMatchObject({ aplicado: true, errores: [] });
+    const queso = (await listarCatalogo(e.dueno, { busqueda: "Queso" })).filas[0];
+    expect(queso).toMatchObject({ existencia: "1.250", stock_minimo: "0.500" });
+  });
+});
+
 describe("inventario", () => {
   it("la existencia es la suma exacta de los movimientos", async () => {
     const e = await escenario();

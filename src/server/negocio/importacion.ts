@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { leerCsv } from "@/lib/csv";
-import { campoDecimal, esPositivo } from "@/lib/decimal";
+import { campoCantidad, esPositivo } from "@/lib/decimal";
 import type { Actor } from "@/server/auth/sesiones";
 import { registrarAuditoria } from "@/server/auditoria";
 import { conTenant, type Tx } from "@/server/db/pool";
@@ -43,7 +43,7 @@ type Fila = {
   existencia: string;
 };
 
-const cantidad = campoDecimal(3, "la existencia inicial");
+const cantidad = campoCantidad("la existencia inicial");
 
 function analizar(contenido: string): { filas: Fila[]; errores: ErrorFila[] } {
   const { registros, error } = leerCsv(contenido);
