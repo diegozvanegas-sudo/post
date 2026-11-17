@@ -98,6 +98,8 @@ cajas ─┬─ rangos_consecutivos
 
 **Precio libre.** `productos.precio_libre` permite que la línea traiga su precio y una nota, que se guarda en la descripción. `venta_lineas.precio_libre` copia la marca al vender. Cada negocio recibe **Varios** con `crear_producto_varios`, desde `crear_negocio`. Los ajustes viven en `tenants`, y `pos_app` solo puede cambiar esas columnas.
 
+**Devoluciones del cajero.** Sin `ventas:devolver`, quien tiene `ventas:registrar` puede devolver si `tenants.cajero_devuelve` está activo. El permiso se comprueba antes de validar. El plazo y el valor máximo se comprueban dentro de la transacción, con la venta bloqueada, y la revisión se escribe en esa misma transacción.
+
 **Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en hora de Colombia dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
 
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).

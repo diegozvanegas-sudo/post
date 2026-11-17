@@ -26,7 +26,8 @@
 - Resumen del día en `/ventas/resumen` para dueño y administrador: ventas, devoluciones, neto, dinero por medio, cierres y ganancia.
 - Ventas en `/ventas`: consulta, anulación, devolución parcial y revisión de ventas marcadas.
 - Producto **Varios** y precio libre en cualquier producto, con descripción obligatoria y tope de revisión configurables.
-- Configuración de ventas en `/configuracion/ventas`: vender sin existencias y precio libre.
+- Devoluciones del cajero cuando el dueño lo activa, con plazo, valor máximo y revisión configurables.
+- Configuración de ventas en `/configuracion/ventas`: existencias, precio libre y devoluciones del cajero.
 
 ## Entorno
 
@@ -70,7 +71,7 @@
 
 **Lo que falta para una tienda real, según [CASOS_REALES.md](CASOS_REALES.md)**
 
-- Devoluciones con el dueño ausente, cambios de producto en un solo paso .
+- Cambios de producto en un solo paso.
 
 ## Problemas conocidos
 
@@ -82,4 +83,4 @@
 
 Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-16): 198 de 198 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 59 de 59 comprobaciones de la caja en Chrome y 45 de 45 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Última verificación (2026-11-16): 206 de 206 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 59 de 59 comprobaciones de la caja en Chrome y 48 de 48 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.

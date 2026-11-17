@@ -16,6 +16,7 @@ import { registrarAuditoria } from "@/server/auditoria";
 import { conTenant, type Tx } from "@/server/db/pool";
 import { ErrorNegocio, ErrorPermiso } from "@/server/errores";
 import { exigir, POR_PAGINA } from "./catalogo";
+import { ZONA_HORARIA } from "./reportes";
 
 function validar<T>(schema: z.ZodType<T>, entrada: unknown) {
   const resultado = schema.safeParse(entrada);
@@ -278,7 +279,28 @@ type PedidoDevolucion = {
   reingresa: boolean;
   /** Sin cantidades, se devuelve todo lo que aún no se ha devuelto. */
   cantidades: Map<string, string> | null;
+  /** Hecha por alguien sin el permiso de devolver: aplica los límites que el negocio configuró para el cajero. */
+  restringida: boolean;
 };
+
+type ReglasCajero = { plazo: number; tope: string | null; revisar: boolean };
+
+const textoPlazo = (dias: number) => (dias === 0 ? "ventas de hoy" : dias === 1 ? "ventas de hoy o de ayer" : `ventas de los últimos ${dias} días`);
+
+/** Lee los límites del cajero para esa venta. Falla si el negocio no le permite devolver o si la venta está fuera de plazo. */
+async function reglasCajero(tx: Tx, tenantId: string, ventaId: string): Promise<ReglasCajero> {
+  const { rows } = await tx.query<{ cajero_devuelve: boolean; plazo: number; tope: string | null; revisar: boolean; en_plazo: boolean }>(
+    `select t.cajero_devuelve, t.plazo_devolucion_cajero_dias as plazo, t.tope_devolucion_cajero as tope,
+            t.revisar_devoluciones_cajero as revisar,
+            (v.vendida_en at time zone '${ZONA_HORARIA}')::date >= (now() at time zone '${ZONA_HORARIA}')::date - t.plazo_devolucion_cajero_dias as en_plazo
+     from tenants t, ventas v where t.id = $1 and v.id = $2`,
+    [tenantId, ventaId],
+  );
+  const r = rows[0];
+  if (!r?.cajero_devuelve) throw new ErrorPermiso();
+  if (!r.en_plazo) throw new ErrorNegocio(`Solo puedes devolver ${textoPlazo(r.plazo)}. Para esta venta, llama al dueño o al administrador.`);
+  return r;
+}
 
 /** La venta original no cambia: se crea un documento nuevo, y el dinero sale del turno abierto de esa caja. */
 async function aplicarDevolucion(actor: Actor, pedido: PedidoDevolucion) {
@@ -298,6 +320,7 @@ async function aplicarDevolucion(actor: Actor, pedido: PedidoDevolucion) {
     const venta = ventas[0];
     if (!venta) throw new ErrorNegocio("Venta no encontrada.");
     if (venta.anulada) throw new ErrorNegocio("Esta venta ya está anulada.");
+    const reglas = pedido.restringida ? await reglasCajero(tx, actor.tenantId, pedido.ventaId) : null;
 
     const { rows: turnos } = await tx.query<{ id: string }>(
       "select id from turnos_caja where caja_id = $1 and cerrado_en is null for share",
@@ -345,6 +368,9 @@ async function aplicarDevolucion(actor: Actor, pedido: PedidoDevolucion) {
     const total = sumarDinero(partes.map((p) => p.total));
     const impuesto = sumarDinero(partes.map((p) => p.impuesto));
     const base = sumarDinero(partes.map((p) => p.base));
+    if (reglas?.tope && cantidadMayor(total, reglas.tope)) {
+      throw new ErrorNegocio(`Solo puedes devolver hasta ${formatearDinero(reglas.tope)}. Para más, llama al dueño o al administrador.`);
+    }
     // Mismo orden que una venta, primero productos y luego caja, para que no se traben entre sí.
     const variantesOrdenadas = [...new Set(partes.map((p) => p.linea.variante_id))].sort();
     await tx.query("select 1 from variantes where id = any($1::uuid[]) order by id for update", [variantesOrdenadas]);
@@ -376,6 +402,14 @@ async function aplicarDevolucion(actor: Actor, pedido: PedidoDevolucion) {
         );
       }
     }
+    if (reglas?.revisar) {
+      const { rows: quien } = await tx.query<{ nombre: string }>("select nombre from usuarios where id = $1", [actor.usuario.id]);
+      await tx.query("insert into revisiones_venta (tenant_id, venta_id, motivo) values ($1, $2, $3)", [
+        actor.tenantId,
+        pedido.ventaId,
+        `Devolución D${venta.serie}-${numeros[0].numero} por ${formatearDinero(total)} hecha por ${quien[0]?.nombre ?? "un cajero"}: ${pedido.motivo}`,
+      ]);
+    }
     await registrarAuditoria(tx, {
       tenantId: actor.tenantId,
       usuarioId: actor.usuario.id,
@@ -392,12 +426,21 @@ export async function anularVenta(actor: Actor, ventaId: string, entrada: unknow
   exigir(actor, "ventas:anular");
   if (!z.uuid().safeParse(ventaId).success) throw new ErrorNegocio("Venta no encontrada.");
   const datos = validar(z.object(devolucionBase), entrada);
-  return aplicarDevolucion(actor, { tipo: "anulacion", ventaId, ...datos, reingresa: true, cantidades: null });
+  return aplicarDevolucion(actor, { tipo: "anulacion", ventaId, ...datos, reingresa: true, cantidades: null, restringida: false });
 }
 
 /** `cantidades` llega con una entrada `cantidad_<línea>` por cada línea del formulario. */
 export async function devolverVenta(actor: Actor, ventaId: string, entrada: Record<string, unknown>) {
-  exigir(actor, "ventas:devolver");
+  // Sin el permiso, quien vende puede devolver si el negocio lo configuró, con sus límites.
+  const restringida = !puede(actor.usuario.rol, "ventas:devolver");
+  if (restringida) {
+    exigir(actor, "ventas:registrar");
+    // El permiso va antes que cualquier validación. Los demás límites se revisan con la venta bloqueada.
+    const { rows } = await conTenant(actor.tenantId, (tx) =>
+      tx.query<{ cajero_devuelve: boolean }>("select cajero_devuelve from tenants where id = $1", [actor.tenantId]),
+    );
+    if (!rows[0]?.cajero_devuelve) throw new ErrorPermiso();
+  }
   if (!z.uuid().safeParse(ventaId).success) throw new ErrorNegocio("Venta no encontrada.");
   const datos = validar(z.object({ ...devolucionBase, reingresa: z.string().optional().transform((v) => v === "on") }), entrada);
   const cantidades = new Map<string, string>();
@@ -406,7 +449,7 @@ export async function devolverVenta(actor: Actor, ventaId: string, entrada: Reco
     cantidades.set(campo.slice("cantidad_".length), validar(campoCantidad("la cantidad a devolver"), valor));
   }
   if (cantidades.size === 0) throw new ErrorNegocio("Escribe la cantidad a devolver.");
-  return aplicarDevolucion(actor, { tipo: "devolucion", ventaId, ...datos, cantidades });
+  return aplicarDevolucion(actor, { tipo: "devolucion", ventaId, ...datos, cantidades, restringida });
 }
 
 export async function marcarRevisada(actor: Actor, ventaId: string) {
@@ -530,13 +573,37 @@ export async function obtenerVenta(actor: Actor, id: string) {
   });
 }
 
+/** Lo que la pantalla de una venta necesita para saber si quien la ve puede devolver. */
+export async function reglasDevolucion(actor: Actor, ventaId: string) {
+  exigir(actor, "ventas:ver");
+  if (puede(actor.usuario.rol, "ventas:devolver")) return { puede: true, limites: null };
+  if (!puede(actor.usuario.rol, "ventas:registrar") || !z.uuid().safeParse(ventaId).success) return { puede: false, limites: null };
+  return conTenant(actor.tenantId, async (tx) => {
+    try {
+      const r = await reglasCajero(tx, actor.tenantId, ventaId);
+      return { puede: true, limites: { plazo: textoPlazo(r.plazo), tope: r.tope } };
+    } catch (error) {
+      if (error instanceof ErrorNegocio) return { puede: false, limites: null, motivo: error instanceof ErrorPermiso ? null : error.message };
+      throw error;
+    }
+  });
+}
+
 export type ConfiguracionVentas = {
   vender_sin_existencias: boolean;
   precio_libre_nota_obligatoria: boolean;
   precio_libre_tope: string | null;
+  cajero_devuelve: boolean;
+  plazo_devolucion_cajero_dias: number;
+  tope_devolucion_cajero: string | null;
+  revisar_devoluciones_cajero: boolean;
 };
 
-const COLUMNAS_CONFIGURACION = "vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope";
+const COLUMNAS_CONFIGURACION = `vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope,
+  cajero_devuelve, plazo_devolucion_cajero_dias, tope_devolucion_cajero, revisar_devoluciones_cajero`;
+
+const dineroOpcional = (nombre: string) =>
+  z.string().trim().transform((v) => v || null).pipe(campoDecimal(2, nombre).nullable()).optional();
 
 export async function obtenerConfiguracionVentas(actor: Actor) {
   exigir(actor, "ventas:configurar");
@@ -549,26 +616,37 @@ export async function obtenerConfiguracionVentas(actor: Actor) {
 const configuracionSchema = z.object({
   venderSinExistencias: z.boolean().optional(),
   notaPrecioLibreObligatoria: z.boolean().optional(),
-  // Vacío quita el tope.
-  topePrecioLibre: z
+  // Un tope vacío quita el límite.
+  topePrecioLibre: dineroOpcional("el tope de precio libre"),
+  cajeroDevuelve: z.boolean().optional(),
+  plazoDevolucionCajeroDias: z
     .string()
     .trim()
-    .transform((v) => v || null)
-    .pipe(campoDecimal(2, "el tope de precio libre").nullable())
+    .regex(/^\d{1,4}$/, "Escribe el plazo en días, de 0 a 3650.")
+    .transform(Number)
+    .refine((n) => n <= 3650, "Escribe el plazo en días, de 0 a 3650.")
     .optional(),
+  topeDevolucionCajero: dineroOpcional("el tope de devolución"),
+  revisarDevolucionesCajero: z.boolean().optional(),
 });
 
 /** Solo cambia lo que llega. */
 export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown) {
   exigir(actor, "ventas:configurar");
   const datos = validar(configuracionSchema, entrada);
-  if (datos.topePrecioLibre && !esPositivo(datos.topePrecioLibre)) throw new ErrorNegocio("El tope debe ser mayor que cero, o déjalo vacío.");
+  for (const tope of [datos.topePrecioLibre, datos.topeDevolucionCajero]) {
+    if (tope && !esPositivo(tope)) throw new ErrorNegocio("El tope debe ser mayor que cero, o déjalo vacío.");
+  }
   await conTenant(actor.tenantId, async (tx) => {
     const { rows } = await tx.query<ConfiguracionVentas>(
       `update tenants set
          vender_sin_existencias = coalesce($2, vender_sin_existencias),
          precio_libre_nota_obligatoria = coalesce($3, precio_libre_nota_obligatoria),
-         precio_libre_tope = case when $4 then $5::numeric else precio_libre_tope end
+         precio_libre_tope = case when $4 then $5::numeric else precio_libre_tope end,
+         cajero_devuelve = coalesce($6, cajero_devuelve),
+         plazo_devolucion_cajero_dias = coalesce($7, plazo_devolucion_cajero_dias),
+         tope_devolucion_cajero = case when $8 then $9::numeric else tope_devolucion_cajero end,
+         revisar_devoluciones_cajero = coalesce($10, revisar_devoluciones_cajero)
        where id = $1 returning ${COLUMNAS_CONFIGURACION}`,
       [
         actor.tenantId,
@@ -576,6 +654,11 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
         datos.notaPrecioLibreObligatoria ?? null,
         datos.topePrecioLibre !== undefined,
         datos.topePrecioLibre ?? null,
+        datos.cajeroDevuelve ?? null,
+        datos.plazoDevolucionCajeroDias ?? null,
+        datos.topeDevolucionCajero !== undefined,
+        datos.topeDevolucionCajero ?? null,
+        datos.revisarDevolucionesCajero ?? null,
       ],
     );
     await registrarAuditoria(tx, {

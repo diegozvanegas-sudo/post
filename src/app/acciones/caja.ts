@@ -49,6 +49,10 @@ export async function configurarVentasAccion(_previo: EstadoFormulario, formular
     venderSinExistencias: marcada("venderSinExistencias"),
     notaPrecioLibreObligatoria: marcada("notaPrecioLibreObligatoria"),
     topePrecioLibre: String(formulario.get("topePrecioLibre") ?? ""),
+    cajeroDevuelve: marcada("cajeroDevuelve"),
+    plazoDevolucionCajeroDias: String(formulario.get("plazoDevolucionCajeroDias") ?? ""),
+    topeDevolucionCajero: String(formulario.get("topeDevolucionCajero") ?? ""),
+    revisarDevolucionesCajero: marcada("revisarDevolucionesCajero"),
   };
   return ejecutar(() => guardarConfiguracionVentas(contexto, entrada), "Configuración guardada.", formulario);
 }

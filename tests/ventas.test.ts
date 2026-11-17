@@ -23,6 +23,7 @@ import {
   marcarRevisada,
   obtenerConfiguracionVentas,
   obtenerVenta,
+  reglasDevolucion,
   registrarVenta,
 } from "@/server/negocio/ventas";
 import { crearUsuario, restablecerContrasena } from "@/server/negocio/usuarios";
@@ -614,7 +615,7 @@ describe("precio libre y Varios", () => {
     const e = await escenario();
     await guardarConfiguracionVentas(e.dueno, { topePrecioLibre: "50000", notaPrecioLibreObligatoria: false });
     await guardarConfiguracionVentas(e.dueno, { venderSinExistencias: false });
-    expect(await obtenerConfiguracionVentas(e.dueno)).toEqual({
+    expect(await obtenerConfiguracionVentas(e.dueno)).toMatchObject({
       vender_sin_existencias: false,
       precio_libre_nota_obligatoria: false,
       precio_libre_tope: "50000.00",
@@ -638,6 +639,107 @@ describe("precio libre y Varios", () => {
     const a = await conVarios();
     const b = await escenario();
     await expect(registrarVenta(b.cajero, b.venta({ lineas: [a.lineaVarios("1000", "Pila")], pagos: [{ medio: "efectivo", valor: "100000" }] }))).rejects.toThrow(/Producto no encontrado/);
+  });
+});
+
+describe("devoluciones del cajero", () => {
+  const pedido = (lineaId: string, cambios: Record<string, unknown> = {}) => ({
+    operacionId: randomUUID(),
+    motivo: "No le sirvió",
+    medio: "efectivo",
+    reingresa: "on",
+    [`cantidad_${lineaId}`]: "1",
+    ...cambios,
+  });
+  const diasAtras = (dias: number) => new Date(Date.now() - dias * 86400000).toISOString();
+
+  async function vendida(e: Awaited<ReturnType<typeof escenario>>, cambios: Record<string, unknown> = {}) {
+    const entrada = e.venta(cambios);
+    await registrarVenta(e.cajero, entrada);
+    return { id: entrada.id, lineaId: (await obtenerVenta(e.dueno, entrada.id))!.lineas[0].id };
+  }
+
+  it("por defecto el cajero no puede devolver", async () => {
+    const e = await escenario();
+    const v = await vendida(e);
+    await expect(devolverVenta(e.cajero, v.id, pedido(v.lineaId))).rejects.toThrow(/permiso/);
+    expect(await reglasDevolucion(e.cajero, v.id)).toMatchObject({ puede: false });
+  });
+
+  it("si el negocio lo permite, devuelve y queda por revisar con su nombre", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDevuelve: true });
+    const v = await vendida(e);
+    expect(await reglasDevolucion(e.cajero, v.id)).toEqual({ puede: true, limites: { plazo: "ventas de los últimos 30 días", tope: null } });
+    expect(await devolverVenta(e.cajero, v.id, pedido(v.lineaId))).toMatchObject({ estado: "aplicada", total: "1190.00" });
+    expect(Number(await existencia(e))).toBe(9);
+    const detalle = (await obtenerVenta(e.dueno, v.id))!;
+    expect(detalle.revisiones[0].motivo).toMatch(/^Devolución DC1-\d+ por \$ 1\.190 hecha por Dueño: No le sirvió$/);
+    await marcarRevisada(e.dueno, v.id);
+    expect((await obtenerVenta(e.dueno, v.id))!.revisiones.every((r) => r.revisada_en)).toBe(true);
+  });
+
+  it("anular sigue siendo solo del dueño y del administrador", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDevuelve: true });
+    const v = await vendida(e);
+    await expect(anularVenta(e.cajero, v.id, { operacionId: randomUUID(), motivo: "Prueba", medio: "efectivo" })).rejects.toThrow(/permiso/);
+  });
+
+  it("respeta el plazo, contado en días de Colombia", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDevuelve: true, plazoDevolucionCajeroDias: "30" });
+    const vieja = await vendida(e, { origen: "sin_conexion", vendidaEn: diasAtras(40) });
+    await expect(devolverVenta(e.cajero, vieja.id, pedido(vieja.lineaId))).rejects.toThrow(/últimos 30 días/);
+    expect(await reglasDevolucion(e.cajero, vieja.id)).toMatchObject({ puede: false, motivo: expect.stringMatching(/últimos 30 días/) });
+    // El dueño no tiene plazo.
+    expect((await devolverVenta(e.dueno, vieja.id, pedido(vieja.lineaId))).estado).toBe("aplicada");
+
+    await guardarConfiguracionVentas(e.dueno, { plazoDevolucionCajeroDias: "0" });
+    const ayer = await vendida(e, { origen: "sin_conexion", vendidaEn: diasAtras(1.5) });
+    await expect(devolverVenta(e.cajero, ayer.id, pedido(ayer.lineaId))).rejects.toThrow(/ventas de hoy/);
+    const hoy = await vendida(e);
+    expect((await devolverVenta(e.cajero, hoy.id, pedido(hoy.lineaId))).estado).toBe("aplicada");
+  });
+
+  it("respeta el valor máximo, y sin revisión configurada no la deja", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDevuelve: true, topeDevolucionCajero: "1000", revisarDevolucionesCajero: false });
+    const v = await vendida(e);
+    await expect(devolverVenta(e.cajero, v.id, pedido(v.lineaId))).rejects.toThrow(/hasta \$ 1\.000/);
+    await guardarConfiguracionVentas(e.dueno, { topeDevolucionCajero: "1190" });
+    expect((await devolverVenta(e.cajero, v.id, pedido(v.lineaId))).estado).toBe("aplicada");
+    expect((await obtenerVenta(e.dueno, v.id))!.revisiones).toHaveLength(0);
+  });
+
+  it("un reintento del cajero no duplica la devolución ni la revisión", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDevuelve: true });
+    const v = await vendida(e);
+    const mismo = pedido(v.lineaId);
+    const [a, b] = await Promise.all([devolverVenta(e.cajero, v.id, mismo), devolverVenta(e.cajero, v.id, mismo)]);
+    expect([a.estado, b.estado].sort()).toEqual(["aplicada", "repetida"]);
+    const detalle = (await obtenerVenta(e.dueno, v.id))!;
+    expect(detalle.devoluciones).toHaveLength(1);
+    expect(detalle.revisiones).toHaveLength(1);
+  });
+
+  it("el bodeguero sigue sin poder devolver, y el plazo se valida", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDevuelve: true });
+    const v = await vendida(e);
+    await expect(devolverVenta(actorDe(e.tenantId, e.duenoId, "bodeguero"), v.id, pedido(v.lineaId))).rejects.toThrow(/permiso/);
+    await expect(guardarConfiguracionVentas(e.dueno, { plazoDevolucionCajeroDias: "abc" })).rejects.toThrow(/plazo/);
+    await expect(guardarConfiguracionVentas(e.dueno, { plazoDevolucionCajeroDias: "4000" })).rejects.toThrow(/plazo/);
+    await expect(guardarConfiguracionVentas(e.dueno, { topeDevolucionCajero: "0" })).rejects.toThrow(/mayor que cero/);
+  });
+
+  it("un cajero de otro negocio no alcanza las ventas de este", async () => {
+    const a = await escenario();
+    const b = await escenario();
+    await guardarConfiguracionVentas(b.dueno, { cajeroDevuelve: true });
+    const v = await vendida(a);
+    await expect(devolverVenta(b.cajero, v.id, pedido(v.lineaId))).rejects.toThrow(/no encontrada/);
   });
 });
 

@@ -7,7 +7,7 @@ import { esPositivo, formatearDinero } from "@/lib/decimal";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
-import { obtenerVenta } from "@/server/negocio/ventas";
+import { obtenerVenta, reglasDevolucion } from "@/server/negocio/ventas";
 import { BotonImprimir, BotonRevisada, FormularioAnular, FormularioDevolver } from "./formularios";
 
 export default async function PaginaVenta({ params }: { params: Promise<{ id: string }> }) {
@@ -23,6 +23,7 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
     .map((l) => ({ id: l.id, descripcion: l.descripcion, pendiente: restarCantidades(l.cantidad, l.devuelta) }))
     .filter((l) => esPositivo(l.pendiente));
   const porRevisar = venta.revisiones.filter((r) => !r.revisada_en);
+  const devolucion = await reglasDevolucion(contexto, venta.id);
 
   return (
     <>
@@ -84,11 +85,20 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
 
       {!anulada && pendientes.length > 0 && (
         <div className="no-imprimir grid gap-4 md:grid-cols-2">
-          {puede(usuario.rol, "ventas:devolver") && (
+          {devolucion.puede && (
             <section aria-labelledby="titulo-devolver" className="space-y-3 rounded-lg bg-superficie p-4">
               <h2 id="titulo-devolver" className="text-lg font-semibold">Devolver productos</h2>
+              {devolucion.limites && (
+                <p className="text-suave">
+                  Puedes devolver {devolucion.limites.plazo}
+                  {devolucion.limites.tope && `, hasta ${formatearDinero(devolucion.limites.tope)} por devolución`}.
+                </p>
+              )}
               <FormularioDevolver ventaId={venta.id} operacionId={randomUUID()} lineas={pendientes} />
             </section>
+          )}
+          {!devolucion.puede && "motivo" in devolucion && devolucion.motivo && (
+            <p className="text-suave">{devolucion.motivo}</p>
           )}
           {puede(usuario.rol, "ventas:anular") && (
             <section aria-labelledby="titulo-anular" className="space-y-3 rounded-lg bg-superficie p-4">

@@ -46,6 +46,51 @@ export function FormularioVentas({ configuracion }: { configuracion: Configuraci
         </div>
       </fieldset>
 
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Devoluciones y cambios cuando no estás</legend>
+        <p className="text-suave">El dueño y el administrador siempre pueden devolver y anular. Anular sigue siendo solo de ellos.</p>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input name="cajeroDevuelve" type="checkbox" defaultChecked={marcada("cajeroDevuelve", configuracion.cajero_devuelve)} className="size-5" />
+          El cajero puede devolver productos
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block font-medium">
+              Plazo en días
+              <input
+                name="plazoDevolucionCajeroDias"
+                inputMode="numeric"
+                required
+                defaultValue={v ? v.plazoDevolucionCajeroDias : String(configuracion.plazo_devolucion_cajero_dias)}
+                aria-describedby="ayuda-plazo"
+                className="campo"
+              />
+            </label>
+            <p id="ayuda-plazo" className="text-suave">0 permite solo las ventas de hoy.</p>
+          </div>
+          <div>
+            <label className="block font-medium">
+              Valor máximo por devolución
+              <CampoDinero
+                name="topeDevolucionCajero"
+                defaultValue={v ? v.topeDevolucionCajero : (configuracion.tope_devolucion_cajero ?? "")}
+                aria-describedby="ayuda-tope-devolucion"
+              />
+            </label>
+            <p id="ayuda-tope-devolucion" className="text-suave">Vacío, sin límite.</p>
+          </div>
+        </div>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input
+            name="revisarDevolucionesCajero"
+            type="checkbox"
+            defaultChecked={marcada("revisarDevolucionesCajero", configuracion.revisar_devoluciones_cajero)}
+            className="size-5"
+          />
+          Dejar por revisar cada devolución del cajero
+        </label>
+      </fieldset>
+
       <Aviso estado={estado} />
       <button className="boton" disabled={enviando}>{enviando ? "Guardando…" : "Guardar"}</button>
     </form>

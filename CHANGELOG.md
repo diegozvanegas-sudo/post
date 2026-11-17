@@ -1,5 +1,16 @@
 # Cambios
 
+## 2026-11-16 — Devoluciones con el dueño ausente
+
+**Añadido**
+
+- En **Configurar ventas**: permitir que el cajero devuelva, con plazo en días, valor máximo y revisión de cada devolución. Migración `0008_devoluciones_cajero.sql`: ejecuta `npm run db:migrar`.
+- La venta muestra al cajero su plazo y su valor máximo.
+
+**Cambiado**
+
+- La configuración de ventas solo cambia los ajustes que recibe.
+
 ## 2026-11-16 — Varios y precio libre
 
 **Añadido**

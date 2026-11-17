@@ -179,3 +179,9 @@
 - **Motivo:** el cajero no podía vender lo que no estaba creado, y crear productos durante la venta detiene la fila.
 - **Alternativas evaluadas:** una línea suelta sin producto, que rompe el vínculo con el catálogo y con los impuestos.
 - **Consecuencias:** "precio libre" es una propiedad de cualquier producto, y Varios viene creado. Funciona sin internet. El negocio decide si la descripción es obligatoria y desde qué valor se revisa. Sin costo, no cuenta en la ganancia.
+
+## 2026-11-16 — El cajero puede devolver si el dueño lo activa
+
+- **Motivo:** en una tienda con un solo empleado, un cambio de producto se detenía hasta que llegara el dueño.
+- **Alternativas evaluadas:** una clave del dueño en la caja, que obliga a dársela al cajero o a estar presente.
+- **Consecuencias:** viene apagado. El dueño fija plazo, valor máximo y si cada devolución queda por revisar. Anular sigue siendo solo de dueño y administrador. El plazo se cuenta en días de Colombia sobre la fecha de la venta.

@@ -375,6 +375,26 @@ await caso("18b. Producto que no está creado: se vende como Varios", async () =
   ok(r.includes("Varios: Pila AA") && r.includes("8.000"), "el recibo dice qué se vendió y a qué precio");
 });
 
+await caso("18c. El dueño no está y el cliente devuelve lo de Varios", async () => {
+  await abrirVenta(c, "$ 8.000");
+  ok((await c.getByRole("region", { name: "Devolver productos" }).count()) === 0, "sin configurarlo, el cajero no ve cómo devolver");
+  await d.goto(`${BASE}/configuracion/ventas`);
+  await d.getByLabel("El cajero puede devolver productos").check();
+  await d.getByRole("button", { name: "Guardar" }).click();
+  await d.getByText("Configuración guardada.").waitFor();
+  await abrirVenta(c, "$ 8.000");
+  const region = c.getByRole("region", { name: "Devolver productos" });
+  ok((await region.innerText()).includes("últimos 30 días"), "el cajero ve el plazo que tiene");
+  await region.getByLabel(/Varios: Pila AA/).fill("1");
+  await region.getByLabel("Motivo").fill("No era la pila");
+  await c.getByRole("button", { name: "Registrar devolución" }).click();
+  await c.getByRole("heading", { name: "Anulaciones y devoluciones" }).waitFor();
+  efectivo -= 8000;
+  await abrirVenta(d, "$ 8.000");
+  const revision = await d.getByRole("region", { name: "Por revisar" }).innerText();
+  ok(/hecha por .*No era la pila/.test(revision), "la devolución del cajero queda por revisar para el dueño");
+});
+
 await caso("19. La caja de otra pantalla quedó cerrada", async () => {
   await abrirCaja(d);
   await agregar(d, "vidrio", VID_S);

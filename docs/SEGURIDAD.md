@@ -44,6 +44,7 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Las rutas `/api/caja` exigen sesión, que la petición venga del mismo origen, y una cabecera con el usuario de la pantalla. Esa cabecera impide que una pestaña vieja de otra persona u otro negocio suba su cola con la sesión actual.
 - El identificador de venta se valida dentro del negocio. El mismo identificador en otro negocio es otra venta y no revela la primera.
 - Los datos que la caja guarda en el dispositivo no incluyen costos.
+- Un cajero solo devuelve si el negocio lo activó, dentro del plazo y el valor máximo configurados. Las pruebas cubren el reintento, el plazo, el tope, el aislamiento y que no pueda anular.
 - El resumen del día exige `reportes:ver_dia`, que solo tienen dueño y administrador. La fecha se valida antes de consultar y viaja como parámetro.
 
 **Riesgos conocidos**

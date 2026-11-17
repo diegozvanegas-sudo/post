@@ -95,7 +95,7 @@ El dueño puede hacerlo con todos, menos su propia cuenta. El administrador solo
 |---|---|---|---|---|---|---|---|---|
 | Dueño | Sí | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
 | Administrador | Sí | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
-| Cajero | No | Sí | No | No | No | Sí | No | No |
+| Cajero | No | Sí | No | No | No | Sí | Devolver, si el negocio lo activa | No |
 | Bodeguero | No | Sí | No | No | Sí | No | No | No |
 | Vendedor | No | Sí | No | No | No | No | No | No |
 
@@ -257,6 +257,8 @@ En **Ventas** puedes buscar por número de recibo, filtrar las que están por re
 
 La venta original nunca cambia. Se crea un documento nuevo con motivo, usuario y fecha. El dinero sale del turno abierto de la caja de esa venta, así que debe estar abierta.
 
+**Cuando el dueño no está:** si en **Configurar ventas** se activa **El cajero puede devolver productos**, el cajero ve **Devolver productos** en la venta, con su plazo y su valor máximo. Anular sigue siendo solo del dueño y del administrador. Cada devolución del cajero queda **Por revisar**, con su nombre y el motivo, salvo que el dueño lo desactive.
+
 ### Configurar ventas
 
 En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
@@ -266,6 +268,10 @@ En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
 | Permitir vender sin existencias | Sí | La venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión |
 | Exigir que el cajero escriba qué vendió | Sí | En productos con precio libre, como Varios |
 | Revisar las ventas de precio libre por encima de | Vacío | La venta se registra y queda por revisar. Vacío no revisa ninguna |
+| El cajero puede devolver productos | No | Le permite devolver sin el dueño. No le permite anular |
+| Plazo en días | 30 | Hasta cuántos días después de la venta puede devolver el cajero. 0 es solo el mismo día, en hora de Colombia |
+| Valor máximo por devolución | Vacío | Lo máximo que el cajero puede devolver de una vez. Vacío, sin límite |
+| Dejar por revisar cada devolución del cajero | Sí | El dueño la ve en **Ventas → Solo por revisar** |
 
 ### Lo provisional
 
