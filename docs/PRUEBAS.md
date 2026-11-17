@@ -27,6 +27,7 @@ npm run test:casos
 | Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, con los puntos de miles. Se cambió la comprobación que esperaba rechazar `1.500` en el formulario |
 | Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
 | Recorrido en Chrome real, sin ventana: caja | 60 de 60 comprobaciones superadas |
+| Etapas 1 y 2 y plataforma en Chrome real, sin ventana | 58 de 58 comprobaciones superadas, cuatro veces seguidas |
 | Día completo de una tienda de accesorios en Chrome real, sin ventana | 24 casos y 52 comprobaciones superadas, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
 | Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas |
 
@@ -49,7 +50,7 @@ Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja
 
 ## Recorrido en navegador
 
-Se ejecutó contra la versión compilada, con scripts temporales que **no están en el repositorio**, de modo que no se repiten con `npm test`. El 2026-11-02 las etapas 1 y 2 se repitieron en una base temporal. Comprobó, en la etapa 1:
+Está en [tests/navegador/etapas.mjs](../tests/navegador/etapas.mjs) y se ejecuta con `npm run build` y luego `npm run test:etapas`, con una base temporal que se borra al terminar. Usa dos negocios de perfiles distintos y un administrador de plataforma. Son 16 casos y 58 comprobaciones. Comprueba, en la etapa 1:
 
 - Redirección sin sesión y negocio inexistente.
 - Dos negocios con color, tipografía y tema distintos, sin ver datos del otro.
@@ -84,7 +85,7 @@ Estos recorridos encontraron errores que las pruebas de servicio no veían, todo
 
 La revisión del código de la etapa 3 encontró errores que ni las pruebas ni el primer recorrido vieron; están en el [CHANGELOG](../CHANGELOG.md). Cubren el caso con prueba automática los centavos y los pesos, y con recorrido el resultado del cierre y la cabecera de usuario. **Sin prueba que los reproduzca:** el reenvío de una venta rechazada y el bloqueo entre venta y devolución, que dependen de la coincidencia exacta en el tiempo.
 
-Por eso, llevar estos recorridos al repositorio es la siguiente mejora de pruebas.
+Al llevar el recorrido al repositorio, el 2026-11-16, la prueba encontró que esperar el botón **Activar** se cumplía con **Desactivar**, porque Playwright compara nombres como texto contenido: parecía que un negocio desactivado seguía entrando. No era un error de la app. Esos botones se buscan con nombre exacto. También mostró que el anunciador de rutas de Next.js tiene rol `alert` y está vacío: los avisos se buscan dentro de la página.
 
 ## Sin verificar
 

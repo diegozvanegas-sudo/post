@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:navegador": "tsx --env-file=.env tests/navegador/correr.mts",
     "test:casos": "tsx --env-file=.env tests/navegador/correr.mts casos",
+    "test:etapas": "tsx --env-file=.env tests/navegador/correr.mts etapas",
     "typecheck": "tsc --noEmit",
     "plataforma:crear-admin": "tsx --env-file=.env scripts/crear-admin.mts"
   },

@@ -19,10 +19,17 @@ const urls = {
 const salida = mkdtempSync(path.join(tmpdir(), "pos-e2e-"));
 const raiz = process.cwd();
 const env = { ...process.env, ...urls, SALIDA: path.join(salida, "caja.json"), RAIZ: raiz };
-// Sin argumento recorre la caja; con "casos", un día completo de una tienda de accesorios.
-const casos = process.argv[2] === "casos";
-const script = path.join(raiz, casos ? "tests/navegador/casos-reales.mjs" : "tests/navegador/caja.mjs");
-const preparar = casos ? "tests/navegador/preparar-accesorios.mts" : "tests/navegador/preparar.mts";
+// Sin argumento recorre la caja; con "casos", un día completo de una tienda de accesorios;
+// con "etapas", las etapas 1 y 2 y la administración de plataforma.
+const RECORRIDOS: Record<string, { script: string; preparar: string }> = {
+  caja: { script: "tests/navegador/caja.mjs", preparar: "tests/navegador/preparar.mts" },
+  casos: { script: "tests/navegador/casos-reales.mjs", preparar: "tests/navegador/preparar-accesorios.mts" },
+  etapas: { script: "tests/navegador/etapas.mjs", preparar: "tests/navegador/preparar-etapas.mts" },
+};
+const elegido = RECORRIDOS[process.argv[2] ?? "caja"];
+if (!elegido) throw new Error(`Recorrido desconocido: ${process.argv[2]}. Usa caja, casos o etapas.`);
+const script = path.join(raiz, elegido.script);
+const preparar = elegido.preparar;
 
 const correr = (programa: string, argumentos: string[]) =>
   spawnSync(`${programa} ${argumentos.map((a) => `"${a}"`).join(" ")}`, { cwd: raiz, env, shell: true, stdio: "inherit" }).status ?? 1;

@@ -61,8 +61,8 @@
 - Cambiar roles.
 - Pantallas para crear sucursales, bodegas y cajas, ajustar funciones y consultar la auditoría.
 - Subdominios por negocio y carga de logos.
-- Pruebas de interfaz automatizadas en el repositorio: la de la caja ya está. Faltan las de las etapas 1 y 2 y plataforma.
 - Traslados entre bodegas y actualización de productos por importación.
+- En **Inventario → Solo existencias bajas**, si un ajuste saca al producto de las bajas, el formulario y su mensaje desaparecen de la lista filtrada. El ajuste sí queda.
 - Fotos de productos.
 - Doble factor y restablecimiento de contraseña para administradores de plataforma.
 - Pantalla para consultar la auditoría de plataforma.
@@ -81,4 +81,4 @@
 
 Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-16): 232 de 232 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 60 de 60 comprobaciones de la caja en Chrome y 52 de 52 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Última verificación (2026-11-16): 232 de 232 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 60 de 60 comprobaciones de la caja en Chrome, 52 de 52 en el día de la tienda de accesorios y 58 de 58 en las etapas 1 y 2 y plataforma. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.

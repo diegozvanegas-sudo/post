@@ -57,6 +57,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm test` | Ejecuta las pruebas, en una base aparte llamada `pos_test`. En Windows, córrelo desde `C:\` en mayúscula: con `c:\` Vitest falla sin ejecutar ninguna prueba |
 | `npm run test:navegador` | Recorre la caja en Chrome con una base temporal. Requiere `npm run build` |
 | `npm run test:casos` | Simula un día completo de una tienda de accesorios en Chrome. Requiere `npm run build` |
+| `npm run test:etapas` | Recorre las etapas 1 y 2 y la administración de plataforma en Chrome. Requiere `npm run build` |
 | `npm run typecheck` / `npm run lint` | Revisan tipos y estilo del código |
 
 ## Documentación

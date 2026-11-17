@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-11-16 — Recorrido de las etapas 1 y 2 en el repositorio
+
+**Añadido**
+
+- `npm run test:etapas`: recorre en Chrome la entrada, la marca, los usuarios, el aislamiento entre negocios, la importación, los productos, el inventario y la administración de plataforma. Antes eran scripts temporales.
+
 ## 2026-11-16 — Encabezados de seguridad
 
 **Añadido**
