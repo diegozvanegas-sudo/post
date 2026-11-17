@@ -174,13 +174,24 @@ await p.getByRole("button", { name: "Registrar devolución" }).click();
 await p.getByRole("heading", { name: "Anulaciones y devoluciones" }).waitFor();
 ok(true, "registra una devolución parcial");
 
-// Cierre: 50000 + 2380 + 1190 + 3570 - 1190 - 1190 = 54760 (la tarjeta no cuenta)
+// Cierre: 50000 + 2380 + 1190 + 3570 - 1190 - 1190 = 54760 en efectivo; 1190 por tarjeta y nada por transferencia
 await p.goto(`${BASE}/caja/turno`);
 await p.getByLabel("Dinero contado en Caja 1").fill("54700");
+await p.getByLabel("Total del datáfono en Caja 1").fill("1190");
+await p.getByLabel("Total recibido por transferencia en Caja 1").fill("0");
 await p.getByRole("button", { name: "Cerrar Caja 1" }).click();
 await p.getByRole("status", { name: "Resultado del cierre" }).waitFor();
 const resultado = await p.getByRole("status", { name: "Resultado del cierre" }).innerText();
 ok(resultado.includes("54.760") && resultado.includes("-60"), "al cerrar, quien cierra ve esperado y diferencia");
+const filaTarjeta = await p.getByRole("status", { name: "Resultado del cierre" }).getByRole("row", { name: /Tarjeta/ }).innerText();
+ok(filaTarjeta.includes("1.190") && !filaTarjeta.includes("no cuadra"), `el datáfono cuadra por separado (${filaTarjeta.replace(/\s+/g, " ")})`);
+ok((resultado.match(/no cuadra/g) ?? []).length === 1, "solo el efectivo se marca como descuadrado");
+await p.screenshot({ path: `${DIR}/cierre-por-medio.png`, fullPage: true });
+await p.goto(`${BASE}/ventas/resumen`);
+const resumen = await p.locator("main").innerText();
+ok(/Total/.test(resumen) && resumen.includes("Ganancia") && resumen.includes("Caja 1, cerrada"), "el resumen del día muestra ventas, ganancia y el cierre");
+await p.screenshot({ path: `${DIR}/resumen-del-dia.png`, fullPage: true });
+await p.goto(`${BASE}/caja/turno`);
 const historial = await p.locator("section", { hasText: "Últimos cierres" }).innerText();
 ok(historial.includes("54.760") && historial.includes("54.700") && historial.includes("-60"), "el cierre cuadra: esperado 54.760, contado 54.700, diferencia -60");
 await p.goto(`${BASE}/inventario`);
@@ -225,6 +236,8 @@ ok((await c.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <
 await c.screenshot({ path: `${DIR}/movil.png`, fullPage: true });
 await c.goto(`${BASE}/configuracion/ventas`);
 ok(ruta(c) === "/panel", "el cajero no entra a configurar ventas");
+await c.goto(`${BASE}/ventas/resumen`);
+ok(ruta(c) === "/panel", "el cajero no entra al resumen del día");
 await c.goto(`${BASE}/ventas`);
 ok((await c.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, "/ventas sin desborde a 375 px");
 await c.locator("tbody tr").first().getByRole("link").click();

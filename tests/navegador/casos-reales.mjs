@@ -369,6 +369,9 @@ await caso("19. La caja de otra pantalla quedó cerrada", async () => {
   const pestaña = await ctxC.newPage();
   await pestaña.goto(`${BASE}/caja/turno`);
   await pestaña.getByLabel("Dinero contado en Caja 1").fill(String(efectivo - 2000));
+  // Tarjeta: el forro del caso 5. Transferencia: 45.000 + 39.000, menos los 45.000 reembolsados en el caso 11.
+  await pestaña.getByLabel("Total del datáfono en Caja 1").fill("22000");
+  await pestaña.getByLabel("Total recibido por transferencia en Caja 1").fill("39000");
   await pestaña.getByRole("button", { name: "Cerrar Caja 1" }).click();
   const r = pestaña.getByRole("status", { name: "Resultado del cierre" });
   await r.waitFor();
@@ -376,10 +379,12 @@ await caso("19. La caja de otra pantalla quedó cerrada", async () => {
   const miles = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   ok(texto.includes(miles(efectivo)), `cierre: el esperado coincide con la cuenta manual, $ ${miles(efectivo)}`);
   ok(texto.includes("-2.000"), "un faltante de 2.000 se señala");
+  ok((texto.match(/no cuadra/g) ?? []).length === 1, "el datáfono y Nequi cuadran: solo se señala el faltante de efectivo");
   await pestaña.screenshot({ path: `${DIR}/cierre.png` });
   await pestaña.close();
   await cobrarBtn(d).click();
-  await d.getByRole("alert").filter({ hasText: "cerrada" }).waitFor();
+  // Según cuándo se entera, la pantalla avisa al cobrar o muestra la caja cerrada. En ambos casos no vende.
+  await d.getByRole("alert").filter({ hasText: "cerrada" }).or(d.getByText("Esta caja está cerrada")).first().waitFor();
   ok(true, "la otra pantalla no puede vender en una caja ya cerrada");
 });
 

@@ -13,6 +13,7 @@ type Props = {
   required?: boolean;
   placeholder?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
 };
 
 export function CampoDinero({ name, defaultValue, valor, alCambiar, ...resto }: Props) {

@@ -27,7 +27,7 @@ npm run test:casos
 | Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, con los puntos de miles. Se cambió la comprobación que esperaba rechazar `1.500` en el formulario |
 | Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
 | Recorrido en Chrome real, sin ventana: caja | 55 de 55 comprobaciones superadas |
-| Día completo de una tienda de accesorios en Chrome real, sin ventana | 21 casos y 42 comprobaciones superadas, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
+| Día completo de una tienda de accesorios en Chrome real, sin ventana | 21 casos y 43 comprobaciones superadas, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
 | Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas |
 
 ## Pruebas automatizadas
@@ -39,13 +39,13 @@ npm run test:casos
 | [tests/negocio.test.ts](../tests/negocio.test.ts) | Creación de negocios, marca, contraste, intentos de inyección, permisos, usuarios y auditoría |
 | [tests/catalogo.test.ts](../tests/catalogo.test.ts) | Decimales exactos, CSV, productos, variantes, permisos y costos, movimientos, salidas simultáneas, reintentos e importación todo o nada |
 | [tests/plataforma.test.ts](../tests/plataforma.test.ts) | Separación entre roles y sesiones, creación todo o nada, desactivación inmediata, contraseña temporal y cambio de contraseña |
-| [tests/ventas.test.ts](../tests/ventas.test.ts) | Cálculo exacto, reintentos y envíos simultáneos, último producto, en línea contra sin conexión, consecutivos, anulación y devolución por partes, cierre de caja, permisos, aislamiento e inmutabilidad en la base |
+| [tests/ventas.test.ts](../tests/ventas.test.ts) | Cálculo exacto, reintentos y envíos simultáneos, último producto, en línea contra sin conexión, consecutivos, anulación y devolución por partes, cierre de caja por medio de pago, resumen del día y ganancia, permisos, aislamiento e inmutabilidad en la base |
 
 ## Recorrido de la caja
 
 Está en [tests/navegador/](../tests/navegador/) y usa una base temporal, `pos_e2e`, que se borra al terminar. Se ejecuta con `npm run build` y luego `npm run test:navegador`, con Docker encendido y Chrome instalado. Usa el puerto 3100. No corre con `npm test`.
 
-Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja desde la copia guardada, recibo con número, supervivencia a cerrar la pestaña, servidor caído con la red activa y sincronización automática. También cubre lector, cambio, impresión, revisión, anulación, devolución parcial, cierre con el valor exacto, existencias, permisos del cajero, bloqueo del cierre con ventas pendientes y 375 px de ancho. Además, ventas rechazadas que se reintentan y se reabren, y restablecer contraseñas de cajero y dueño. El rechazo del servidor se simula en la prueba.
+Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja desde la copia guardada, recibo con número, supervivencia a cerrar la pestaña, servidor caído con la red activa y sincronización automática. También cubre lector, cambio, impresión, revisión, anulación, devolución parcial, cierre con el valor exacto de efectivo, datáfono y transferencia, resumen del día, existencias, permisos del cajero, bloqueo del cierre con ventas pendientes y 375 px de ancho. Además, ventas rechazadas que se reintentan y se reabren, y restablecer contraseñas de cajero y dueño. El rechazo del servidor se simula en la prueba.
 
 ## Recorrido en navegador
 

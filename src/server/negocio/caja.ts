@@ -178,11 +178,34 @@ export async function resumirTurno(tx: Tx, turnoId: string) {
   return { ...rows[0], medios: medios.rows };
 }
 
-/** Compara lo contado con lo esperado y registra la diferencia. Repetir un cierre devuelve el resultado que ya quedó. */
+export const MEDIOS_CONTADOS = ["efectivo", "tarjeta", "transferencia"] as const;
+export type MedioContado = (typeof MEDIOS_CONTADOS)[number];
+export type Conteo = { medio: MedioContado; esperado: string; contado: string; diferencia: string };
+
+async function leerConteos(tx: Tx, turnoId: string) {
+  const { rows } = await tx.query<Conteo>(
+    `select medio, esperado, contado, diferencia from conteos_cierre where turno_id = $1
+     order by array_position(array['efectivo', 'tarjeta', 'transferencia'], medio)`,
+    [turnoId],
+  );
+  return rows;
+}
+
+/**
+ * Compara lo contado de cada medio con lo esperado y registra las diferencias.
+ * El efectivo se cuenta en la caja; la tarjeta, en el cierre del datáfono; la transferencia, en la app del banco.
+ * Repetir un cierre devuelve el resultado que ya quedó.
+ */
 export async function cerrarTurno(actor: Actor, entrada: unknown) {
   exigir(actor, "caja:operar");
   const datos = validar(
-    z.object({ turnoId: z.uuid("Turno no encontrado."), contado: campoDecimal(2, "el dinero contado"), notas }),
+    z.object({
+      turnoId: z.uuid("Turno no encontrado."),
+      contado: campoDecimal(2, "el efectivo contado"),
+      tarjeta: campoDecimal(2, "el total del datáfono"),
+      transferencia: campoDecimal(2, "el total de transferencias"),
+      notas,
+    }),
     entrada,
   );
   return conTenant(actor.tenantId, async (tx) => {
@@ -191,24 +214,35 @@ export async function cerrarTurno(actor: Actor, entrada: unknown) {
       [datos.turnoId],
     );
     if (!rows[0]) throw new ErrorNegocio("Turno no encontrado.");
-    if (rows[0].contado !== null) return { esperado: rows[0].esperado!, contado: rows[0].contado, diferencia: rows[0].diferencia! };
+    if (rows[0].contado !== null) {
+      return { esperado: rows[0].esperado!, contado: rows[0].contado, diferencia: rows[0].diferencia!, conteos: await leerConteos(tx, datos.turnoId) };
+    }
 
-    const { esperado } = await resumirTurno(tx, datos.turnoId);
+    const resumen = await resumirTurno(tx, datos.turnoId);
+    const neto = (medio: string) => resumen.medios.find((m) => m.medio === medio)?.valor ?? "0";
     const cierre = await tx.query<{ esperado: string; contado: string; diferencia: string }>(
       `update turnos_caja
        set cerrado_por = $2, cerrado_en = now(), esperado = $3, contado = $4, diferencia = $4::numeric - $3::numeric, notas_cierre = $5
        where id = $1 returning esperado, contado, diferencia`,
-      [datos.turnoId, actor.usuario.id, esperado, datos.contado, datos.notas],
+      [datos.turnoId, actor.usuario.id, resumen.esperado, datos.contado, datos.notas],
     );
+    await tx.query(
+      `insert into conteos_cierre (tenant_id, turno_id, medio, esperado, contado, diferencia)
+       select $1, $2, c.medio, c.esperado, c.contado, c.contado - c.esperado
+       from (values ('efectivo', $3::numeric, $4::numeric), ('tarjeta', $5::numeric, $6::numeric), ('transferencia', $7::numeric, $8::numeric))
+         as c (medio, esperado, contado)`,
+      [actor.tenantId, datos.turnoId, resumen.esperado, datos.contado, neto("tarjeta"), datos.tarjeta, neto("transferencia"), datos.transferencia],
+    );
+    const conteos = await leerConteos(tx, datos.turnoId);
     await registrarAuditoria(tx, {
       tenantId: actor.tenantId,
       usuarioId: actor.usuario.id,
       accion: "caja.cerrada",
       entidad: "turno",
       entidadId: datos.turnoId,
-      detalle: cierre.rows[0],
+      detalle: { ...cierre.rows[0], conteos },
     });
-    return cierre.rows[0];
+    return { ...cierre.rows[0], conteos };
   });
 }
 
@@ -231,17 +265,19 @@ export async function listarCajas(actor: Actor) {
 export async function obtenerCierre(actor: Actor, turnoId: string) {
   exigir(actor, "caja:operar");
   if (!z.uuid().safeParse(turnoId).success) return null;
-  const { rows } = await conTenant(actor.tenantId, (tx) =>
-    tx.query<{ caja: string; esperado: string; contado: string; diferencia: string }>(
+  return conTenant(actor.tenantId, async (tx) => {
+    const { rows } = await tx.query<{ caja: string; esperado: string; contado: string; diferencia: string }>(
       `select c.nombre as caja, t.esperado, t.contado, t.diferencia
        from turnos_caja t join cajas c on c.id = t.caja_id
        where t.id = $1 and t.cerrado_en is not null`,
       [turnoId],
-    ),
-  );
-  return rows[0] ?? null;
+    );
+    if (!rows[0]) return null;
+    return { ...rows[0], conteos: await leerConteos(tx, turnoId) };
+  });
 }
 
+/** Los cierres anteriores a los conteos por medio no tienen diferencia de tarjeta ni de transferencia: vienen en null. */
 export async function listarTurnos(actor: Actor) {
   exigir(actor, "caja:ver_historial");
   const { rows } = await conTenant(actor.tenantId, (tx) =>
@@ -254,8 +290,12 @@ export async function listarTurnos(actor: Actor) {
       esperado: string;
       contado: string;
       diferencia: string;
+      diferencia_tarjeta: string | null;
+      diferencia_transferencia: string | null;
     }>(
-      `select t.id, c.nombre as caja, t.abierto_en, t.cerrado_en, u.nombre as cerrado_por, t.esperado, t.contado, t.diferencia
+      `select t.id, c.nombre as caja, t.abierto_en, t.cerrado_en, u.nombre as cerrado_por, t.esperado, t.contado, t.diferencia,
+              (select diferencia from conteos_cierre k where k.turno_id = t.id and k.medio = 'tarjeta') as diferencia_tarjeta,
+              (select diferencia from conteos_cierre k where k.turno_id = t.id and k.medio = 'transferencia') as diferencia_transferencia
        from turnos_caja t
        join cajas c on c.id = t.caja_id
        join usuarios u on u.id = t.cerrado_por

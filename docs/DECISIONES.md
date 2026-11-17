@@ -155,3 +155,21 @@
 - **Motivo:** el dueño pidió ver los pesos como se usan en Colombia. `500000` es difícil de leer y de verificar al contar dinero.
 - **Alternativas evaluadas:** mostrar el valor con puntos solo debajo del campo, que obliga a mirar dos lugares.
 - **Consecuencias:** cambia en parte la decisión de rechazar `1.500`. En un campo de dinero, el punto es de miles y la persona ve el resultado mientras escribe. Un valor como `1500.50` se toma como decimal. El servidor recibe el valor exacto sin puntos y mantiene su regla, igual que los archivos CSV y las cantidades.
+
+## 2026-11-16 — El cierre cuadra efectivo, tarjeta y transferencia por separado
+
+- **Motivo:** las tiendas de los pilotos cobran mucho por Nequi y datáfono. Comparar solo el efectivo no prueba que la caja cuadre.
+- **Alternativas evaluadas:** conteos opcionales, que permiten saltarse el cierre del datáfono. Separar Nequi y Daviplata de Transferencia, que cambia la venta y la venta sin internet; queda para después.
+- **Consecuencias:** quien cierra escribe tres valores, aunque sean 0, y sigue sin ver lo esperado antes de cerrar. El medio **Otro** no se cuadra. Nequi y Daviplata se cuentan sumados.
+
+## 2026-11-16 — Resumen del día solo para dueño y administrador
+
+- **Motivo:** el resumen muestra lo vendido de todo el negocio y, con la ganancia, información de costos.
+- **Alternativas evaluadas:** dárselo al cajero sin la ganancia.
+- **Consecuencias:** permiso nuevo `reportes:ver_dia`. La ganancia solo aparece con `costos:ver`.
+
+## 2026-11-16 — Ganancia provisional: venta sin IVA menos costo
+
+- **Motivo:** el dueño quiere saber cuánto ganó en el día, y cada línea vendida ya guarda el costo del momento.
+- **Alternativas evaluadas:** restar el costo del total con IVA, que mezcla el impuesto con la ganancia.
+- **Consecuencias:** se supone que el costo del catálogo se escribe sin IVA. Las líneas sin costo se excluyen y se avisan. Es provisional hasta revisarlo con un contador, junto con el redondeo del IVA.

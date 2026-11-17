@@ -54,11 +54,13 @@ Marca cada punto. Si uno falla, resuélvelo antes del piloto.
 **Al cerrar**
 
 1. Espera a que diga **Todo sincronizado**.
-2. Cuenta el efectivo y cierra la caja.
-3. Si hay diferencia, búscala en los retiros, las devoluciones y las ventas.
-4. Revisa en **Ventas** las que estén **Por revisar**.
-5. Cuenta de 5 a 10 productos y compáralos con **Inventario**.
-6. Haz un respaldo.
+2. Haz el cierre del datáfono y suma lo recibido en Nequi, Daviplata y bancos.
+3. Cuenta el efectivo y cierra la caja con los tres valores.
+4. Si hay diferencia, búscala en los retiros, las devoluciones y las ventas de ese medio.
+5. Abre **Ventas** y luego **Resumen del día**, y compáralo con el talonario o cuaderno.
+6. Revisa en **Ventas** las que estén **Por revisar**.
+7. Cuenta de 5 a 10 productos y compáralos con **Inventario**.
+8. Haz un respaldo.
 
 ## Qué hacer si algo falla
 

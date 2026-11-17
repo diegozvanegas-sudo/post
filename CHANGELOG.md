@@ -1,5 +1,22 @@
 # Cambios
 
+## 2026-11-16 — Cierre por medio de pago y resumen del día
+
+**Añadido**
+
+- El cierre de caja pide efectivo, total del datáfono y total de transferencias, y muestra esperado, contado y diferencia de cada uno. Migración `0006_conteos_cierre.sql`: ejecuta `npm run db:migrar`.
+- El historial de cierres muestra la diferencia de tarjeta y transferencia.
+- **Resumen del día** en `/ventas/resumen`, para dueño y administrador: ventas, devoluciones, neto, dinero por medio de pago, cierres y ganancia. Permiso nuevo `reportes:ver_dia`.
+
+**Cambiado**
+
+- Cerrar la caja exige los tres conteos, aunque sean 0.
+- En el día de la tienda de accesorios, la pantalla vieja puede mostrar la caja cerrada en vez del aviso al cobrar. La prueba acepta los dos, porque ninguno deja vender.
+
+**Provisional**
+
+- La ganancia supone que el costo del catálogo es sin IVA.
+
 ## 2026-11-02 — Preparación del piloto
 
 **Añadido**

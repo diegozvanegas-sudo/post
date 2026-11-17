@@ -7,6 +7,7 @@ import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
 import { listarCajas, listarTurnos, obtenerCierre } from "@/server/negocio/caja";
 import { FormularioAbrir, FormularioCerrar, FormularioMovimiento } from "./formularios";
+import { TablaConteos } from "./tabla-conteos";
 
 export default async function PaginaTurno({ searchParams }: { searchParams: Promise<{ cierre?: string }> }) {
   const contexto = await exigirContexto();
@@ -27,14 +28,10 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
       {cierre && (
         <section role="status" aria-label="Resultado del cierre" className="rounded-lg border border-linea p-4">
           <h2 className="text-lg font-semibold">{cierre.caja} cerrada</h2>
-          <dl className="mt-2 grid max-w-xs grid-cols-2 gap-x-2 tabular-nums">
-            <dt>Esperado</dt>
-            <dd className="text-right">{formatearDinero(cierre.esperado)}</dd>
-            <dt>Contado</dt>
-            <dd className="text-right">{formatearDinero(cierre.contado)}</dd>
-            <dt className="font-semibold">Diferencia</dt>
-            <dd className={`text-right font-semibold ${esPositivo(cierre.diferencia) ? "text-error" : ""}`}>{formatearDinero(cierre.diferencia)}</dd>
-          </dl>
+          <TablaConteos
+            titulo={`Cierre de ${cierre.caja}`}
+            conteos={cierre.conteos.length ? cierre.conteos : [{ medio: "efectivo", esperado: cierre.esperado, contado: cierre.contado, diferencia: cierre.diferencia }]}
+          />
         </section>
       )}
 
@@ -69,9 +66,11 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
                     <th scope="col" className="p-2">Caja</th>
                     <th scope="col" className="p-2">Cierre</th>
                     <th scope="col" className="p-2">Cerró</th>
-                    <th scope="col" className="p-2 text-right">Esperado</th>
-                    <th scope="col" className="p-2 text-right">Contado</th>
-                    <th scope="col" className="p-2 text-right">Diferencia</th>
+                    <th scope="col" className="p-2 text-right">Efectivo esperado</th>
+                    <th scope="col" className="p-2 text-right">Efectivo contado</th>
+                    <th scope="col" className="p-2 text-right">Diferencia efectivo</th>
+                    <th scope="col" className="p-2 text-right">Diferencia tarjeta</th>
+                    <th scope="col" className="p-2 text-right">Diferencia transferencia</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -85,6 +84,11 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
                       <td className={`p-2 text-right tabular-nums ${esPositivo(t.diferencia) ? "font-semibold text-error" : ""}`}>
                         {formatearDinero(t.diferencia)}
                       </td>
+                      {[t.diferencia_tarjeta, t.diferencia_transferencia].map((d, i) => (
+                        <td key={i} className={`p-2 text-right tabular-nums ${d && esPositivo(d) ? "font-semibold text-error" : ""}`}>
+                          {d === null ? "No se contó" : formatearDinero(d)}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>

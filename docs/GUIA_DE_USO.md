@@ -91,13 +91,13 @@ El dueño puede hacerlo con todos, menos su propia cuenta. El administrador solo
 
 ### Qué puede hacer cada rol
 
-| Rol | Marca y usuarios | Ver productos y precios | Editar catálogo | Ver costos | Ver y ajustar inventario | Vender y operar la caja | Descontar, anular y devolver |
-|---|---|---|---|---|---|---|---|
-| Dueño | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
-| Administrador | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
-| Cajero | No | Sí | No | No | No | Sí | No |
-| Bodeguero | No | Sí | No | No | Sí | No | No |
-| Vendedor | No | Sí | No | No | No | No | No |
+| Rol | Marca y usuarios | Ver productos y precios | Editar catálogo | Ver costos | Ver y ajustar inventario | Vender y operar la caja | Descontar, anular y devolver | Resumen del día |
+|---|---|---|---|---|---|---|---|---|
+| Dueño | Sí | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
+| Administrador | Sí | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
+| Cajero | No | Sí | No | No | No | Sí | No | No |
+| Bodeguero | No | Sí | No | No | Sí | No | No | No |
+| Vendedor | No | Sí | No | No | No | No | No | No |
 
 El dueño puede gestionar a todos los usuarios, menos su propia cuenta. El administrador solo a cajeros, bodegueros y vendedores.
 
@@ -213,10 +213,28 @@ En **Abrir o cerrar caja** registra el dinero que sacas o metes durante el turno
 ### Cerrar la caja
 
 1. Espera a que la franja diga **Todo sincronizado**. Con ventas por subir, este equipo no deja cerrar.
-2. Cuenta el efectivo y escríbelo en **Dinero contado**. El valor esperado no se muestra antes, para que el conteo sea honesto.
-3. Pulsa **Cerrar**. Verás lo esperado, lo contado y la diferencia.
+2. Haz el cierre del datáfono.
+3. Llena los tres campos. Lo esperado no se muestra antes, para que el conteo sea honesto. Los tres son obligatorios: escribe 0 si no hubo.
+   - **Dinero contado:** el efectivo de la caja.
+   - **Total del datáfono:** el que imprime el cierre del datáfono.
+   - **Total recibido por transferencia:** Nequi, Daviplata y bancos, sumados según la app de cada uno.
+4. Pulsa **Cerrar**. Verás, por cada medio, lo esperado, lo contado y la diferencia. Lo que no cuadra dice **(no cuadra)**.
 
-Esperado = dinero inicial + efectivo recibido − cambio + ingresos − retiros − efectivo devuelto. El dueño y el administrador ven los últimos cierres en esa misma pantalla.
+- **Efectivo esperado** = dinero inicial + efectivo recibido − cambio + ingresos − retiros − efectivo devuelto.
+- **Tarjeta y transferencia esperadas** = lo cobrado por ese medio − lo devuelto por ese medio.
+
+Los pagos con el medio **Otro** no se cuadran en el cierre. El dueño y el administrador ven los últimos cierres en esa misma pantalla, con la diferencia de cada medio. Los cierres anteriores a este cambio dicen **No se contó** en tarjeta y transferencia.
+
+### Resumen del día
+
+En **Ventas**, pulsa **Resumen del día**. Solo lo ven el dueño y el administrador. Elige el día y verás, en hora de Colombia:
+
+- **Ventas:** cuántas, lo vendido, los descuentos, las anulaciones y devoluciones, y el neto. Con varias cajas, también por caja.
+- **Dinero que entró por medio de pago:** lo cobrado, menos el cambio y lo reembolsado.
+- **Ganancia:** ventas sin IVA menos el costo que tenía cada producto al venderlo, ya descontado lo devuelto. Los productos vendidos sin costo se avisan aparte y no cuentan en la ganancia. Solo la ven quienes ven costos.
+- **Cierres de caja** del día, con sus diferencias.
+
+Una venta cuenta el día en que se hizo, aunque haya subido después por falta de internet. Una devolución cuenta el día en que se registró.
 
 ### Consultar, anular y devolver
 

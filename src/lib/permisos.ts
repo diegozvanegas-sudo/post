@@ -26,7 +26,8 @@ export type Permiso =
   | "ventas:revisar"
   | "ventas:configurar"
   | "caja:operar"
-  | "caja:ver_historial";
+  | "caja:ver_historial"
+  | "reportes:ver_dia";
 
 const GESTION: readonly Permiso[] = [
   "marca:editar",
@@ -46,6 +47,7 @@ const GESTION: readonly Permiso[] = [
   "ventas:configurar",
   "caja:operar",
   "caja:ver_historial",
+  "reportes:ver_dia",
 ];
 
 const PERMISOS: Record<Rol, readonly Permiso[]> = {

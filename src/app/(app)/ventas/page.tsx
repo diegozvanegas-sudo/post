@@ -21,9 +21,12 @@ export default async function PaginaVentas({ searchParams }: Props) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Ventas</h1>
-        {puede(usuario.rol, "ventas:configurar") && (
-          <Link href="/configuracion/ventas" className="boton-secundario">Configurar ventas</Link>
-        )}
+        <div className="flex flex-wrap gap-3">
+          {puede(usuario.rol, "reportes:ver_dia") && <Link href="/ventas/resumen" className="boton-secundario">Resumen del día</Link>}
+          {puede(usuario.rol, "ventas:configurar") && (
+            <Link href="/configuracion/ventas" className="boton-secundario">Configurar ventas</Link>
+          )}
+        </div>
       </div>
       <form role="search" className="flex max-w-xl flex-wrap items-end gap-3">
         <label className="block grow font-medium">

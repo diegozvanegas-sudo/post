@@ -45,7 +45,7 @@ La última columna es el efectivo que debería haber en la caja después de cada
 | 15 | Sube un precio con la venta abierta | Cajero: cargador en pantalla. Dueño: lo sube a 48.000. Cajero: Cobrar | Avisa, actualiza a 48.000 y deja cobrar | 318.000 |
 | 16 | Se va el internet | Dueño: sube el cargador a 50.000. Cajero, sin red: cargador a 48.000, cierra y abre el navegador, vende un vidrio Samsung. Reconecta | Se sincroniza solo. La del cargador queda **Por revisar** | 378.000 |
 | 17 | Llega mercancía y un producto nuevo | Dueño: entrada de 10 cables y crea "Soporte para carro" | El cajero lo encuentra al recargar | 378.000 |
-| 18 | Cierre con faltante | Cajero, sin ventas pendientes: cuenta `376000` y cierra | Esperado 378.000, diferencia -2.000 | Cerrada |
+| 18 | Cierre con faltante | Cajero, sin ventas pendientes: cuenta `376000`, datáfono `22000`, transferencia `39000` y cierra | Esperado 378.000, diferencia -2.000 | Cerrada |
 | 19 | Pantalla vieja | En otra pestaña con la caja abierta antes del cierre, intenta cobrar | Avisa que la caja ya está cerrada | Cerrada |
 | 20 | Conteo final | Revisa **Inventario** | Ver la tabla de abajo | Cerrada |
 | 21 | Turno siguiente | Abre con `150000` y busca en **Ventas** el recibo de 89.000 | Se consulta y se imprime | 150.000 |
@@ -69,8 +69,8 @@ La última columna es el efectivo que debería haber en la caja después de cada
 
 **Funciona, pero estorba en una tienda real.** Están ordenados por lo que más afectaría a esta tienda:
 
-1. **Cuadrar Nequi y tarjeta:** el cierre solo compara efectivo. El dueño no ve en pantalla cuánto debería haber llegado por Nequi o datáfono, y estas tiendas usan mucho esos medios.
-2. **Ventas del día y ganancia:** no hay un resumen. Es lo primero que un dueño va a pedir, y es de la etapa 4.
+1. **Cuadrar Nequi y tarjeta:** resuelto el 2026-11-16. El cierre cuadra efectivo, datáfono y transferencias por separado.
+2. **Ventas del día y ganancia:** resuelto el 2026-11-16 con **Resumen del día**. Los reportes de varios días siguen en la etapa 4.
 3. **Devoluciones con el dueño ausente:** el cajero no puede devolver. Es más seguro, pero en una tienda con un solo empleado detiene un cambio de producto.
 4. **Cambios de producto:** son dos pasos, devolución y venta nueva, y la diferencia se calcula a mano.
 5. **Producto que no está creado:** el cajero no puede venderlo. Falta una forma de registrar un producto "varios". Un producto nuevo aparece en la caja solo al recargar o al empezar otra venta.

@@ -2,7 +2,7 @@
 
 Punto de venta en la nube para tiendas y distribuidoras. Una sola aplicación atiende a muchos negocios, cada uno con su marca, sus datos aislados y sus funciones.
 
-**Estado:** etapas 1 y 2 terminadas (negocios, usuarios, marca, productos e inventario), con administración de plataforma. Todavía no se pueden registrar ventas. El detalle está en [docs/ESTADO_PROYECTO.md](docs/ESTADO_PROYECTO.md).
+**Estado:** etapas 1 y 2 terminadas (negocios, usuarios, marca, productos e inventario), con administración de plataforma. La etapa 3 (caja, ventas, turnos con cierre por medio de pago, devoluciones, venta sin internet y resumen del día) está construida y falta el piloto en una tienda. El detalle está en [docs/ESTADO_PROYECTO.md](docs/ESTADO_PROYECTO.md).
 
 ## Qué necesitas
 
@@ -54,7 +54,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm run plataforma:crear-admin -- ...` | Crea un administrador de plataforma (ver la [guía de uso](docs/GUIA_DE_USO.md)) |
 | `npm run negocio:crear -- ...` | Crea un negocio por terminal, como respaldo de `/plataforma` |
 | `npm run demo` | Crea los negocios y el administrador de prueba |
-| `npm test` | Ejecuta las pruebas, en una base aparte llamada `pos_test` |
+| `npm test` | Ejecuta las pruebas, en una base aparte llamada `pos_test`. En Windows, córrelo desde `C:\` en mayúscula: con `c:\` Vitest falla sin ejecutar ninguna prueba |
 | `npm run test:navegador` | Recorre la caja en Chrome con una base temporal. Requiere `npm run build` |
 | `npm run test:casos` | Simula un día completo de una tienda de accesorios en Chrome. Requiere `npm run build` |
 | `npm run typecheck` / `npm run lint` | Revisan tipos y estilo del código |

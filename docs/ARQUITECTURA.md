@@ -85,13 +85,18 @@ Etapa 3:
 ```text
 cajas ─┬─ rangos_consecutivos
        └─ turnos_caja ─┬─ movimientos_caja
+                       ├─ conteos_cierre
                        └─ ventas ─┬─ venta_lineas ── devolucion_lineas
                                   ├─ pagos_venta        │
                                   ├─ revisiones_venta   │
                                   └─ devoluciones ──────┘
 ```
 
-`ventas`, `venta_lineas`, `pagos_venta`, `devoluciones` y `devolucion_lineas` solo admiten agregar y consultar para `pos_app`: el permiso lo impone la base. El estado de una venta se deriva de sus devoluciones. En un turno solo se actualizan las columnas del cierre, y en una revisión, su marca.
+`ventas`, `venta_lineas`, `pagos_venta`, `devoluciones`, `devolucion_lineas` y `conteos_cierre` solo admiten agregar y consultar para `pos_app`: el permiso lo impone la base. El estado de una venta se deriva de sus devoluciones. En un turno solo se actualizan las columnas del cierre, y en una revisión, su marca.
+
+**Cierre por medio.** `conteos_cierre` guarda, por turno, una fila de efectivo, una de tarjeta y una de transferencia, con esperado, contado y diferencia. La base exige que la diferencia sea contado − esperado y una sola fila por medio. El cierre las escribe en la misma transacción que actualiza `turnos_caja`, con el turno bloqueado. Las columnas de efectivo de `turnos_caja` se conservan, para que los cierres anteriores se sigan leyendo igual.
+
+**Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en hora de Colombia dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
 
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).
 

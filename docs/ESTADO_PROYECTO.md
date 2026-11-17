@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-**Actualizado:** 2026-11-02
+**Actualizado:** 2026-11-16
 
-**Etapa actual:** 3 construida y probada, sin commit. Falta el criterio de cierre: que una tienda piloto opere un día completo y su caja cuadre.
+**Etapa actual:** 3 construida y probada. Falta el criterio de cierre: que una tienda piloto opere un día completo y su caja cuadre.
 
 ## Qué funciona (verificado, ver [PRUEBAS.md](PRUEBAS.md))
 
@@ -22,7 +22,8 @@
 - Cambio obligatorio de la contraseña temporal del dueño.
 - Caja en `/caja`: lector de códigos, varios medios de pago, cambio, descuentos con motivo y recibo imprimible.
 - Venta sin internet: cola local, recibo con rangos de numeración por dispositivo y sincronización sin duplicados.
-- Turnos en `/caja/turno`: apertura, retiros, ingresos y cierre a ciegas con diferencia.
+- Turnos en `/caja/turno`: apertura, retiros, ingresos y cierre a ciegas que cuadra efectivo, datáfono y transferencias por separado.
+- Resumen del día en `/ventas/resumen` para dueño y administrador: ventas, devoluciones, neto, dinero por medio, cierres y ganancia.
 - Ventas en `/ventas`: consulta, anulación, devolución parcial y revisión de ventas marcadas.
 - Configuración de vender sin existencias en `/configuracion/ventas`.
 
@@ -37,7 +38,8 @@
 **Decisiones del dueño**
 
 1. Confirmar con un contador los requisitos de facturación electrónica en Colombia. La etapa 3 se hizo genérica por decisión del dueño: el recibo no es factura electrónica, el IVA se redondea por línea y la numeración puede tener saltos. Son provisionales.
-2. Definir el modelo comercial. Hay una propuesta sin aprobar en [PLAN_COMERCIAL.md](PLAN_COMERCIAL.md).
+2. Confirmar con el contador si el costo del catálogo se escribe sin IVA. La ganancia del resumen lo supone.
+3. Definir el modelo comercial. Hay una propuesta sin aprobar en [PLAN_COMERCIAL.md](PLAN_COMERCIAL.md).
 
 **Límites de la etapa 3**
 
@@ -49,6 +51,8 @@
 - El service worker solo se activa en producción (`npm run build` y `npm start`), no con `npm run dev`.
 - Sin pruebas con lector de códigos ni impresora físicos. La impresión se revisó en el modo de impresión de Chrome y en PDF de 80 mm.
 - Los ajustes de inventario y la importación siguen sin aceptar pesos como `1,250`.
+- Nequi y Daviplata se registran y se cuadran juntos como Transferencia. El medio Otro no se cuadra en el cierre.
+- El resumen usa siempre la hora de Colombia.
 - Las acciones de caja no verifican la función `venta_mostrador`, solo las pantallas y las rutas `/api/caja`. No es un riesgo entre negocios, porque los datos siguen aislados.
 
 **Deuda conocida**
@@ -65,16 +69,17 @@
 
 **Lo que falta para una tienda real, según [CASOS_REALES.md](CASOS_REALES.md)**
 
-- Cuadre de Nequi y tarjeta en el cierre, y resumen de ventas del día.
 - Devoluciones con el dueño ausente, cambios de producto en un solo paso y venta de un producto "varios".
 
 ## Problemas conocidos
 
 - En este equipo, `npm install` sobre un lockfile existente borra del `package-lock.json` los componentes nativos opcionales (error npm/cli#4828), y `npm test` deja de funcionar. Después de agregar una dependencia, revisa que el diff del lockfile solo tenga lo nuevo. Para instalar, usa `npm ci`.
 - `npm audit` reporta avisos de severidad moderada solo en dependencias de desarrollo; las de producción tienen 0.
+- El 2026-11-16, `npm run build` se detuvo una vez con un aviso de Next.js 16.4.3 sobre una vulnerabilidad conocida, y sugirió actualizar. Al repetirlo compiló. Actualizar Next.js está pendiente de aprobación.
+- En Windows, `npm test` desde `c:\` en minúscula falla con "Vitest failed to find the runner" sin correr pruebas. Desde `C:\` funciona.
 
 ## Próximo paso
 
 Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-02): 178 de 178 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 55 de 55 comprobaciones de la caja en Chrome y etapas 1 y 2 sin fallos. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Última verificación (2026-11-16): 188 de 188 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 59 de 59 comprobaciones de la caja en Chrome y 43 de 43 en el día de la tienda de accesorios. Las etapas 1 y 2 en Chrome no se repiten desde el 2026-11-02. El recorrido completo de plataforma no se repite desde el 2026-11-01. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
