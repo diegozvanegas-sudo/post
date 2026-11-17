@@ -8,7 +8,7 @@ import { aplicarMigraciones } from "../../src/server/db/migrar";
 import { crearProducto, listarImpuestos } from "../../src/server/negocio/catalogo";
 import { obtenerEstructura } from "../../src/server/negocio/estructura";
 import { registrarAjuste } from "../../src/server/negocio/inventario";
-import { crearUsuario } from "../../src/server/negocio/usuarios";
+import { crearUsuario, guardarAjustesUsuarios } from "../../src/server/negocio/usuarios";
 import { crearNegocio } from "../../src/server/plataforma/crear-negocio";
 
 const { DATABASE_ADMIN_URL, DATABASE_URL, DATABASE_PLATAFORMA_URL, SALIDA } = process.env;
@@ -55,6 +55,8 @@ await registrarAjuste(dueno, {
   cantidad: "5",
   motivo: "Inicial",
 });
+// El recorrido entra con la contraseña que se le asigna al cajero.
+await guardarAjustesUsuarios(dueno, { cambiarContrasenaInicial: false });
 await crearUsuario(dueno, { nombre: "Cajero", email: "cajero@e2e.prueba", contrasena: clave, rol: "cajero" });
 const hashAdmin = await hashContrasena(clave);
 await conAdmin((tx) =>

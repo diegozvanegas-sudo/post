@@ -3,7 +3,7 @@
 import { exigirContexto } from "@/server/auth/contexto";
 import { ErrorNegocio } from "@/server/errores";
 import { guardarMarca } from "@/server/negocio/marca";
-import { cambiarActivoUsuario, crearUsuario, restablecerContrasena } from "@/server/negocio/usuarios";
+import { cambiarActivoUsuario, crearUsuario, guardarAjustesUsuarios, restablecerContrasena } from "@/server/negocio/usuarios";
 import { ejecutar, type EstadoFormulario } from "./formulario";
 
 export async function guardarMarcaAccion(_previo: EstadoFormulario, formulario: FormData) {
@@ -33,5 +33,13 @@ export async function cambiarActivoAccion(usuarioId: string, activo: boolean): P
   return ejecutar(
     () => cambiarActivoUsuario(contexto, usuarioId, activo),
     activo ? "Usuario activado." : "Usuario desactivado.",
+  );
+}
+
+export async function ajustesUsuariosAccion(_previo: EstadoFormulario, formulario: FormData) {
+  const contexto = await exigirContexto();
+  return ejecutar(
+    () => guardarAjustesUsuarios(contexto, { cambiarContrasenaInicial: formulario.get("cambiarContrasenaInicial") === "on" }),
+    "Ajustes guardados.",
   );
 }

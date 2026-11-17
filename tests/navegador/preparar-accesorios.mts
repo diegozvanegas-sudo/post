@@ -8,7 +8,7 @@ import { crearProducto, crearVariante, listarImpuestos } from "../../src/server/
 import { obtenerEstructura } from "../../src/server/negocio/estructura";
 import { importarCatalogo } from "../../src/server/negocio/importacion";
 import { registrarAjuste } from "../../src/server/negocio/inventario";
-import { crearUsuario } from "../../src/server/negocio/usuarios";
+import { crearUsuario, guardarAjustesUsuarios } from "../../src/server/negocio/usuarios";
 import { crearNegocio } from "../../src/server/plataforma/crear-negocio";
 
 const { DATABASE_ADMIN_URL, DATABASE_URL, DATABASE_PLATAFORMA_URL, SALIDA } = process.env;
@@ -32,6 +32,8 @@ const { tenantId, duenoId } = await crearNegocio({
   debeCambiarContrasena: false,
 });
 const dueno = { tenantId, usuario: { id: duenoId, rol: "dueno" as const } };
+// El recorrido entra con la contraseña que se le asigna al cajero.
+await guardarAjustesUsuarios(dueno, { cambiarContrasenaInicial: false });
 await crearUsuario(dueno, { nombre: "Cajero", email: "cajero@e2e.prueba", contrasena: clave, rol: "cajero" });
 const impuestos = await listarImpuestos(dueno);
 const iva = impuestos.find((i) => i.nombre === "IVA 19%")!;

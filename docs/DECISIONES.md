@@ -209,3 +209,9 @@
 - **Motivo:** el día del resumen y el plazo de devoluciones dependían de una zona fija, y varias pantallas mostraban la hora del servidor, que en producción suele estar en UTC: cinco horas de diferencia en Colombia.
 - **Alternativas evaluadas:** fijar el servidor en hora de Colombia, que no sirve para negocios en otro país y es fácil de olvidar al desplegar.
 - **Consecuencias:** viene en `America/Bogota`. Cambiarla cambia qué ventas caen en cada día del resumen, no las ventas.
+
+## 2026-11-16 — Los usuarios nuevos cambian la contraseña inicial
+
+- **Motivo:** quien crea la cuenta conoce la contraseña inicial. Hasta ahora solo se obligaba al dueño de un negocio nuevo y a quien se le restablecía.
+- **Alternativas evaluadas:** enviar una invitación por correo, que requiere un servicio de correo que aún no existe.
+- **Consecuencias:** viene activado. Solo el dueño puede desactivarlo, por ejemplo en una tienda donde él mismo usa la cuenta del cajero. No cambia las cuentas que ya existen.

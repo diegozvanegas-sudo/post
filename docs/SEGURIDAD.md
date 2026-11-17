@@ -47,6 +47,7 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Un cajero solo devuelve si el negocio lo activó, dentro del plazo y el valor máximo configurados. Las pruebas cubren el reintento, el plazo, el tope, el aislamiento y que no pueda anular.
 - El medio interno `cambio` solo lo usa el servidor dentro de un cambio. Una venta normal no lo acepta, y el saldo solo sale como dinero si supera lo nuevo.
 - Un cajero solo descuenta si el negocio lo activó, y hasta su porcentaje. En línea, superarlo se rechaza.
+- Los usuarios nuevos deben cambiar la contraseña inicial al primer ingreso. Solo el dueño puede desactivarlo, y queda en la auditoría.
 - El resumen del día exige `reportes:ver_dia`, que solo tienen dueño y administrador. La fecha se valida antes de consultar y viaja como parámetro.
 
 **Riesgos conocidos**
@@ -84,6 +85,5 @@ Las entradas pasan por Zod en el servidor y el SQL siempre es parametrizado. La 
 - No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
 - Añadir encabezados de seguridad (CSP y otros).
 - Limitar intentos por dirección IP. Hoy el límite es por cuenta, así que se puede bloquear a alguien a propósito conociendo su correo.
-- Obligar a cambiar la contraseña inicial de los usuarios creados por un dueño o administrador. Hoy solo se obliga al dueño de un negocio nuevo y a quien se le restablece.
 - Definir respaldos y su restauración, y una política de retención de datos personales conforme a la ley colombiana.
 - Borrar periódicamente sesiones vencidas. Hoy solo se limpian cuando ese usuario vuelve a entrar.

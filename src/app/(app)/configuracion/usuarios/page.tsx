@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { NOMBRE_ROL, puede, puedeGestionarRol, ROLES } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
-import { listarUsuarios } from "@/server/negocio/usuarios";
-import { BotonEstado, FormularioUsuario, RestablecerUsuario } from "./formularios";
+import { listarUsuarios, obtenerAjustesUsuarios } from "@/server/negocio/usuarios";
+import { BotonEstado, FormularioAjustesUsuarios, FormularioUsuario, RestablecerUsuario } from "./formularios";
 
 export default async function PaginaUsuarios() {
   const contexto = await exigirContexto();
@@ -10,6 +10,7 @@ export default async function PaginaUsuarios() {
   if (!puede(usuario.rol, "usuarios:gestionar")) redirect("/panel");
   const usuarios = await listarUsuarios(contexto);
   const rolesPermitidos = ROLES.filter((rol) => puedeGestionarRol(usuario.rol, rol));
+  const ajustes = await obtenerAjustesUsuarios(contexto);
 
   return (
     <>
@@ -48,7 +49,18 @@ export default async function PaginaUsuarios() {
       <section aria-labelledby="nuevo" className="space-y-3">
         <h2 id="nuevo" className="text-lg font-semibold">Agregar usuario</h2>
         <FormularioUsuario roles={rolesPermitidos.map((rol) => ({ valor: rol, nombre: NOMBRE_ROL[rol] }))} />
+        <p className="text-suave">
+          {ajustes.cambiarContrasenaInicial
+            ? "La persona deberá cambiar la contraseña inicial cuando entre por primera vez."
+            : "La persona podrá seguir usando la contraseña inicial."}
+        </p>
       </section>
+      {usuario.rol === "dueno" && (
+        <section aria-labelledby="ajustes-usuarios" className="space-y-3">
+          <h2 id="ajustes-usuarios" className="text-lg font-semibold">Ajustes de usuarios</h2>
+          <FormularioAjustesUsuarios cambiarContrasenaInicial={ajustes.cambiarContrasenaInicial} />
+        </section>
+      )}
     </>
   );
 }

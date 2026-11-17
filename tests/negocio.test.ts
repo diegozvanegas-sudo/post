@@ -6,9 +6,9 @@ import { buscarNegocioPublico } from "@/server/auth/sesiones";
 import { cerrarPool, conTenant } from "@/server/db/pool";
 import { obtenerEstructura } from "@/server/negocio/estructura";
 import { guardarMarca } from "@/server/negocio/marca";
-import { cambiarActivoUsuario, crearUsuario, listarUsuarios } from "@/server/negocio/usuarios";
+import { cambiarActivoUsuario, crearUsuario, guardarAjustesUsuarios, listarUsuarios, obtenerAjustesUsuarios } from "@/server/negocio/usuarios";
 import { crearNegocio } from "@/server/plataforma/crear-negocio";
-import { actorDe, CONTRASENA, negocioDePrueba } from "./ayudas";
+import { actorDe, contextoDe, CONTRASENA, negocioDePrueba } from "./ayudas";
 
 afterAll(cerrarPool);
 
@@ -152,5 +152,30 @@ describe("permisos y usuarios", () => {
       tx.query("select accion from auditoria where usuario_id = $1 order by id", [n.duenoId]),
     );
     expect(rows.map((f) => f.accion)).toEqual(["usuario.creado", "usuario.desactivado", "marca.actualizada"]);
+  });
+});
+
+describe("contraseña inicial de usuarios nuevos", () => {
+  it("por defecto, quien recibe una cuenta nueva debe cambiar la contraseña al entrar", async () => {
+    const n = await negocioDePrueba();
+    const dueno = actorDe(n.tenantId, n.duenoId, "dueno");
+    expect(await obtenerAjustesUsuarios(dueno)).toEqual({ cambiarContrasenaInicial: true });
+    const email = `nuevo@${n.slug}.prueba`;
+    await crearUsuario(dueno, usuario("cajero", email));
+    expect((await contextoDe(n.slug, email)).usuario.debeCambiarContrasena).toBe(true);
+  });
+
+  it("solo el dueño lo desactiva, y aplica a los usuarios que se creen después", async () => {
+    const n = await negocioDePrueba();
+    const dueno = actorDe(n.tenantId, n.duenoId, "dueno");
+    const antes = `antes@${n.slug}.prueba`;
+    await crearUsuario(dueno, usuario("cajero", antes));
+    await expect(guardarAjustesUsuarios(actorDe(n.tenantId, n.duenoId, "administrador"), { cambiarContrasenaInicial: false })).rejects.toThrow(/permiso/);
+    await expect(obtenerAjustesUsuarios(actorDe(n.tenantId, n.duenoId, "cajero"))).rejects.toThrow(/permiso/);
+    await guardarAjustesUsuarios(dueno, { cambiarContrasenaInicial: false });
+    const despues = `despues@${n.slug}.prueba`;
+    await crearUsuario(dueno, usuario("cajero", despues));
+    expect((await contextoDe(n.slug, despues)).usuario.debeCambiarContrasena).toBe(false);
+    expect((await contextoDe(n.slug, antes)).usuario.debeCambiarContrasena).toBe(true);
   });
 });

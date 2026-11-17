@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { cambiarActivoAccion, crearUsuarioAccion, restablecerContrasenaAccion } from "@/app/acciones/configuracion";
+import { ajustesUsuariosAccion, cambiarActivoAccion, crearUsuarioAccion, restablecerContrasenaAccion } from "@/app/acciones/configuracion";
 import { Aviso } from "../aviso";
 import { BotonRestablecer } from "./restablecer";
 
@@ -46,6 +46,23 @@ export function BotonEstado({ usuarioId, nombre, activo }: { usuarioId: string; 
         {activo ? "Desactivar" : "Activar"}
       </button>
       {estado.error && <Aviso estado={estado} />}
+    </form>
+  );
+}
+
+export function FormularioAjustesUsuarios({ cambiarContrasenaInicial }: { cambiarContrasenaInicial: boolean }) {
+  const [estado, accion, enviando] = useActionState(ajustesUsuariosAccion, {});
+  return (
+    <form action={accion} className="max-w-lg space-y-3">
+      <label className="flex min-h-11 items-center gap-2 font-medium">
+        <input name="cambiarContrasenaInicial" type="checkbox" defaultChecked={cambiarContrasenaInicial} aria-describedby="ayuda-contrasena-inicial" className="size-5" />
+        Pedir a cada usuario nuevo que cambie su contraseña al primer ingreso
+      </label>
+      <p id="ayuda-contrasena-inicial" className="text-suave">
+        Recomendado: así solo esa persona conoce su contraseña. Aplica a los usuarios que se creen desde ahora.
+      </p>
+      <Aviso estado={estado} />
+      <button className="boton-secundario" disabled={enviando}>{enviando ? "Guardando…" : "Guardar ajustes"}</button>
     </form>
   );
 }

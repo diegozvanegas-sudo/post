@@ -83,6 +83,8 @@ El cambio se aplica al guardar, tanto en la pantalla de entrada como dentro de l
 
 Un mismo correo puede usarse en negocios distintos, pero no dos veces en el mismo.
 
+**Contraseña inicial:** quien recibe una cuenta nueva debe cambiar la contraseña al entrar por primera vez, porque la escogió otra persona. Solo el dueño puede desactivarlo, en **Usuarios → Ajustes de usuarios**. Aplica a las cuentas que se creen desde ese momento.
+
 ### Restablecer una contraseña olvidada
 
 En **Usuarios**, pulsa **Restablecer contraseña** y confirma. Aparece una contraseña temporal que no se vuelve a mostrar. La sesión de esa persona se cierra, y deberá cambiarla al entrar.

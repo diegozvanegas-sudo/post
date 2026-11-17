@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-11-16 — Cambio de la contraseña inicial
+
+**Añadido**
+
+- Los usuarios nuevos deben cambiar la contraseña inicial al primer ingreso. El dueño puede desactivarlo en **Usuarios → Ajustes de usuarios**. Migración `0013_contrasena_inicial.sql`: ejecuta `npm run db:migrar`.
+
 ## 2026-11-16 — Pesos con coma y verificación de la venta en mostrador
 
 **Cambiado**

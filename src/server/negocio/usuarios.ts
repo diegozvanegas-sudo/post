@@ -36,7 +36,9 @@ export async function crearUsuario(actor: Actor, entrada: unknown) {
     if (existente.rowCount) throw new ErrorNegocio("Ya existe un usuario con ese correo.");
 
     const { rows } = await tx.query<{ id: string }>(
-      "insert into usuarios (tenant_id, email, nombre, contrasena_hash, rol) values ($1, $2, $3, $4, $5) returning id",
+      `insert into usuarios (tenant_id, email, nombre, contrasena_hash, rol, debe_cambiar_contrasena)
+       select $1, $2, $3, $4, $5, cambiar_contrasena_inicial from tenants where id = $1
+       returning id`,
       [actor.tenantId, datos.email, datos.nombre, contrasenaHash, datos.rol],
     );
     await registrarAuditoria(tx, {
@@ -48,6 +50,32 @@ export async function crearUsuario(actor: Actor, entrada: unknown) {
       detalle: { rol: datos.rol },
     });
     return rows[0].id;
+  });
+}
+
+export async function obtenerAjustesUsuarios(actor: Actor) {
+  if (!puede(actor.usuario.rol, "usuarios:gestionar")) throw new ErrorPermiso();
+  const { rows } = await conTenant(actor.tenantId, (tx) =>
+    tx.query<{ cambiar_contrasena_inicial: boolean }>("select cambiar_contrasena_inicial from tenants where id = $1", [actor.tenantId]),
+  );
+  return { cambiarContrasenaInicial: rows[0].cambiar_contrasena_inicial };
+}
+
+/** Bajar una medida de seguridad es decisión del dueño, no del administrador. */
+export async function guardarAjustesUsuarios(actor: Actor, entrada: unknown) {
+  if (actor.usuario.rol !== "dueno") throw new ErrorPermiso();
+  const resultado = z.object({ cambiarContrasenaInicial: z.boolean() }).safeParse(entrada);
+  if (!resultado.success) throw new ErrorNegocio("Revisa los ajustes de usuarios.");
+  await conTenant(actor.tenantId, async (tx) => {
+    await tx.query("update tenants set cambiar_contrasena_inicial = $1 where id = $2", [resultado.data.cambiarContrasenaInicial, actor.tenantId]);
+    await registrarAuditoria(tx, {
+      tenantId: actor.tenantId,
+      usuarioId: actor.usuario.id,
+      accion: "usuarios.configurados",
+      entidad: "tenant",
+      entidadId: actor.tenantId,
+      detalle: resultado.data,
+    });
   });
 }
 
