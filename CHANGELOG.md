@@ -13,6 +13,10 @@
 - Cerrar la caja exige los tres conteos, aunque sean 0.
 - En el día de la tienda de accesorios, la pantalla vieja puede mostrar la caja cerrada en vez del aviso al cobrar. La prueba acepta los dos, porque ninguno deja vender.
 
+**Seguridad**
+
+- Next.js y `eslint-config-next` pasan de 16.4.3 a 16.4.6 por el aviso GHSA-mfr8-8qww-v76h, de severidad moderada. La app no usa `use cache` ni `unstable_cache`, así que no estaba expuesta.
+
 **Provisional**
 
 - La ganancia supone que el costo del catálogo es sin IVA.

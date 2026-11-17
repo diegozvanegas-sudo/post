@@ -74,8 +74,7 @@
 ## Problemas conocidos
 
 - En este equipo, `npm install` sobre un lockfile existente borra del `package-lock.json` los componentes nativos opcionales (error npm/cli#4828), y `npm test` deja de funcionar. Después de agregar una dependencia, revisa que el diff del lockfile solo tenga lo nuevo. Para instalar, usa `npm ci`.
-- `npm audit` reporta avisos de severidad moderada solo en dependencias de desarrollo; las de producción tienen 0.
-- El 2026-11-16, `npm run build` se detuvo una vez con un aviso de Next.js 16.4.3 sobre una vulnerabilidad conocida, y sugirió actualizar. Al repetirlo compiló. Actualizar Next.js está pendiente de aprobación.
+- `npm audit` reporta avisos de severidad moderada solo en dependencias de desarrollo; las de producción tienen 0 desde que Next.js pasó a 16.4.6 (2026-11-16).
 - En Windows, `npm test` desde `c:\` en minúscula falla con "Vitest failed to find the runner" sin correr pruebas. Desde `C:\` funciona.
 
 ## Próximo paso
