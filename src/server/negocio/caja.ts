@@ -51,10 +51,11 @@ export async function obtenerDatosCaja(actor: Actor) {
       "select precio_libre_nota_obligatoria from tenants where id = $1",
       [actor.tenantId],
     );
+    const { medios } = await leerAjustesCaja(tx, actor.tenantId);
     return {
       cajas: cajas.rows,
       catalogo: catalogo.rows,
-      ajustes: { notaPrecioLibreObligatoria: ajustes.rows[0].precio_libre_nota_obligatoria },
+      ajustes: { notaPrecioLibreObligatoria: ajustes.rows[0].precio_libre_nota_obligatoria, medios },
     };
   });
 }
@@ -187,36 +188,75 @@ export async function resumirTurno(tx: Tx, turnoId: string) {
   return { ...rows[0], medios: medios.rows };
 }
 
-export const MEDIOS_CONTADOS = ["efectivo", "tarjeta", "transferencia"] as const;
+export const MEDIOS_CONTADOS = ["efectivo", "tarjeta", "transferencia", "otro"] as const;
 export type MedioContado = (typeof MEDIOS_CONTADOS)[number];
 export type Conteo = { medio: MedioContado; esperado: string; contado: string; diferencia: string };
+
+/** Cómo se cuenta cada medio al cerrar, y el nombre del campo en el formulario. */
+export const CONTEO_POR_MEDIO: Record<MedioContado, { campo: string; nombre: string }> = {
+  efectivo: { campo: "contado", nombre: "el efectivo contado" },
+  tarjeta: { campo: "tarjeta", nombre: "el total del datáfono" },
+  transferencia: { campo: "transferencia", nombre: "el total de transferencias" },
+  otro: { campo: "otro", nombre: "el total de otros medios" },
+};
+
+export type AjustesCaja = { medios: MedioContado[]; cierreACiegas: boolean };
+
+export async function leerAjustesCaja(tx: Tx, tenantId: string): Promise<AjustesCaja> {
+  const { rows } = await tx.query<{ medios_pago: MedioContado[]; cierre_a_ciegas: boolean }>(
+    "select medios_pago, cierre_a_ciegas from tenants where id = $1",
+    [tenantId],
+  );
+  // Siempre en el mismo orden, con el efectivo primero.
+  return { medios: MEDIOS_CONTADOS.filter((m) => rows[0].medios_pago.includes(m)), cierreACiegas: rows[0].cierre_a_ciegas };
+}
+
+/** Para la pantalla de turnos: qué medios se cuentan y si se muestra lo esperado antes de cerrar. */
+export async function obtenerAjustesCaja(actor: Actor) {
+  exigir(actor, "caja:operar");
+  return conTenant(actor.tenantId, (tx) => leerAjustesCaja(tx, actor.tenantId));
+}
 
 async function leerConteos(tx: Tx, turnoId: string) {
   const { rows } = await tx.query<Conteo>(
     `select medio, esperado, contado, diferencia from conteos_cierre where turno_id = $1
-     order by array_position(array['efectivo', 'tarjeta', 'transferencia'], medio)`,
+     order by array_position(array['efectivo', 'tarjeta', 'transferencia', 'otro'], medio)`,
     [turnoId],
   );
   return rows;
 }
 
+/** Lo esperado de cada medio activo: el efectivo con base, cambio, retiros e ingresos; los demás, su neto. */
+async function esperadosDe(tx: Tx, turnoId: string, medios: MedioContado[]) {
+  const resumen = await resumirTurno(tx, turnoId);
+  return medios.map((medio) => ({
+    medio,
+    esperado: medio === "efectivo" ? resumen.esperado : (resumen.medios.find((m) => m.medio === medio)?.valor ?? "0"),
+  }));
+}
+
+/** Solo si el negocio desactivó el cierre a ciegas: lo esperado de un turno abierto. */
+export async function esperadoDelTurno(actor: Actor, turnoId: string) {
+  exigir(actor, "caja:operar");
+  if (!z.uuid().safeParse(turnoId).success) return null;
+  return conTenant(actor.tenantId, async (tx) => {
+    const ajustes = await leerAjustesCaja(tx, actor.tenantId);
+    if (ajustes.cierreACiegas) return null;
+    const abierto = await tx.query("select 1 from turnos_caja where id = $1 and cerrado_en is null", [turnoId]);
+    if (!abierto.rowCount) return null;
+    return esperadosDe(tx, turnoId, ajustes.medios);
+  });
+}
+
 /**
- * Compara lo contado de cada medio con lo esperado y registra las diferencias.
+ * Compara lo contado de cada medio activo con lo esperado y registra las diferencias.
  * El efectivo se cuenta en la caja; la tarjeta, en el cierre del datáfono; la transferencia, en la app del banco.
  * Repetir un cierre devuelve el resultado que ya quedó.
  */
 export async function cerrarTurno(actor: Actor, entrada: unknown) {
   exigir(actor, "caja:operar");
-  const datos = validar(
-    z.object({
-      turnoId: z.uuid("Turno no encontrado."),
-      contado: campoDecimal(2, "el efectivo contado"),
-      tarjeta: campoDecimal(2, "el total del datáfono"),
-      transferencia: campoDecimal(2, "el total de transferencias"),
-      notas,
-    }),
-    entrada,
-  );
+  const datos = validar(z.object({ turnoId: z.uuid("Turno no encontrado."), notas }), entrada);
+  const valores = (entrada ?? {}) as Record<string, unknown>;
   return conTenant(actor.tenantId, async (tx) => {
     const { rows } = await tx.query<{ esperado: string | null; contado: string | null; diferencia: string | null }>(
       "select esperado, contado, diferencia from turnos_caja where id = $1 for update",
@@ -227,20 +267,26 @@ export async function cerrarTurno(actor: Actor, entrada: unknown) {
       return { esperado: rows[0].esperado!, contado: rows[0].contado, diferencia: rows[0].diferencia!, conteos: await leerConteos(tx, datos.turnoId) };
     }
 
-    const resumen = await resumirTurno(tx, datos.turnoId);
-    const neto = (medio: string) => resumen.medios.find((m) => m.medio === medio)?.valor ?? "0";
+    // Se exige el conteo de cada medio activo, aunque sea 0. Un medio apagado no se cuenta.
+    const { medios } = await leerAjustesCaja(tx, actor.tenantId);
+    const contados = new Map<MedioContado, string>();
+    for (const medio of medios) {
+      const { campo, nombre } = CONTEO_POR_MEDIO[medio];
+      contados.set(medio, validar(campoDecimal(2, nombre), valores[campo]));
+    }
+    const esperados = await esperadosDe(tx, datos.turnoId, medios);
+    const efectivo = esperados.find((e) => e.medio === "efectivo")!.esperado;
     const cierre = await tx.query<{ esperado: string; contado: string; diferencia: string }>(
       `update turnos_caja
        set cerrado_por = $2, cerrado_en = now(), esperado = $3, contado = $4, diferencia = $4::numeric - $3::numeric, notas_cierre = $5
        where id = $1 returning esperado, contado, diferencia`,
-      [datos.turnoId, actor.usuario.id, resumen.esperado, datos.contado, datos.notas],
+      [datos.turnoId, actor.usuario.id, efectivo, contados.get("efectivo"), datos.notas],
     );
     await tx.query(
       `insert into conteos_cierre (tenant_id, turno_id, medio, esperado, contado, diferencia)
        select $1, $2, c.medio, c.esperado, c.contado, c.contado - c.esperado
-       from (values ('efectivo', $3::numeric, $4::numeric), ('tarjeta', $5::numeric, $6::numeric), ('transferencia', $7::numeric, $8::numeric))
-         as c (medio, esperado, contado)`,
-      [actor.tenantId, datos.turnoId, resumen.esperado, datos.contado, neto("tarjeta"), datos.tarjeta, neto("transferencia"), datos.transferencia],
+       from unnest($3::text[], $4::numeric[], $5::numeric[]) as c (medio, esperado, contado)`,
+      [actor.tenantId, datos.turnoId, medios, esperados.map((e) => e.esperado), medios.map((m) => contados.get(m))],
     );
     const conteos = await leerConteos(tx, datos.turnoId);
     await registrarAuditoria(tx, {
@@ -286,7 +332,7 @@ export async function obtenerCierre(actor: Actor, turnoId: string) {
   });
 }
 
-/** Los cierres anteriores a los conteos por medio no tienen diferencia de tarjeta ni de transferencia: vienen en null. */
+/** Cada cierre con la diferencia de cada medio contado. Los anteriores a los conteos por medio solo traen efectivo. */
 export async function listarTurnos(actor: Actor) {
   exigir(actor, "caja:ver_historial");
   const { rows } = await conTenant(actor.tenantId, (tx) =>
@@ -299,12 +345,12 @@ export async function listarTurnos(actor: Actor) {
       esperado: string;
       contado: string;
       diferencia: string;
-      diferencia_tarjeta: string | null;
-      diferencia_transferencia: string | null;
+      otras: { medio: MedioContado; diferencia: string }[];
     }>(
       `select t.id, c.nombre as caja, t.abierto_en, t.cerrado_en, u.nombre as cerrado_por, t.esperado, t.contado, t.diferencia,
-              (select diferencia from conteos_cierre k where k.turno_id = t.id and k.medio = 'tarjeta') as diferencia_tarjeta,
-              (select diferencia from conteos_cierre k where k.turno_id = t.id and k.medio = 'transferencia') as diferencia_transferencia
+              coalesce((select json_agg(json_build_object('medio', k.medio, 'diferencia', k.diferencia::text)
+                                        order by array_position(array['tarjeta', 'transferencia', 'otro'], k.medio))
+                        from conteos_cierre k where k.turno_id = t.id and k.medio <> 'efectivo'), '[]') as otras
        from turnos_caja t
        join cajas c on c.id = t.caja_id
        join usuarios u on u.id = t.cerrado_por

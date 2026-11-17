@@ -102,6 +102,8 @@ cajas ─┬─ rangos_consecutivos
 
 **Cambio de producto.** `cambiarProductos` abre una sola transacción. Bloquea en orden todas las variantes, las devueltas y las nuevas, para que dos cambios no se traben entre sí. Luego aplica la devolución con el medio interno `cambio` y registra la venta nueva, que paga con ese saldo y apunta a la devolución en `ventas.cambio_de`. Si algo falla, no queda nada. El identificador de la devolución hace seguro reintentarlo. El saldo solo puede salir como efectivo cuando supera lo nuevo. El medio `cambio` no se acepta en una venta normal, y la página `/caja?cambio=` no la guarda el service worker.
 
+**Medios y cierre.** `tenants.medios_pago` lista los medios activos; la base exige que incluya el efectivo. Una venta en línea con un medio apagado se rechaza y una sin conexión queda por revisar. El cierre exige un conteo por medio activo y escribe una fila por cada uno en `conteos_cierre`. Con `cierre_a_ciegas` apagado, `esperadoDelTurno` devuelve lo esperado de un turno abierto.
+
 **Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en hora de Colombia dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
 
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).

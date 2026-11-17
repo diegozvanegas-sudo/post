@@ -5,7 +5,8 @@ import { esPositivo, formatearDinero } from "@/lib/decimal";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
-import { listarCajas, listarTurnos, obtenerCierre } from "@/server/negocio/caja";
+import { NOMBRE_MEDIO } from "@/lib/calculo-venta";
+import { esperadoDelTurno, listarCajas, listarTurnos, obtenerAjustesCaja, obtenerCierre } from "@/server/negocio/caja";
 import { FormularioAbrir, FormularioCerrar, FormularioMovimiento } from "./formularios";
 import { TablaConteos } from "./tabla-conteos";
 
@@ -16,6 +17,11 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
   const { cierre: cierreId } = await searchParams;
   const cierre = cierreId ? await obtenerCierre(contexto, cierreId) : null;
   const cajas = await listarCajas(contexto);
+  const ajustes = await obtenerAjustesCaja(contexto);
+  // Sin cierre a ciegas, quien cierra ve lo esperado de cada caja abierta.
+  const esperados = new Map(
+    await Promise.all(cajas.filter((c) => c.turno_id).map(async (c) => [c.turno_id!, await esperadoDelTurno(contexto, c.turno_id!)] as const)),
+  );
   const historial = puede(usuario.rol, "caja:ver_historial") ? await listarTurnos(contexto) : null;
 
   return (
@@ -42,7 +48,20 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
             {caja.turno_id ? (
               <>
                 <p>Abierta por {caja.abierto_por} el {caja.abierto_en!.toLocaleString("es-CO")}.</p>
-                <FormularioCerrar turnoId={caja.turno_id} nombre={caja.nombre} tenantId={tenantId} usuarioId={usuario.id} />
+                {esperados.get(caja.turno_id) && (
+                  <div className="space-y-1">
+                    <h3 className="font-semibold">Lo esperado ahora</h3>
+                    <dl className="grid max-w-xs grid-cols-2 gap-x-2 tabular-nums">
+                      {esperados.get(caja.turno_id)!.map((e) => (
+                        <div key={e.medio} className="contents">
+                          <dt>{NOMBRE_MEDIO[e.medio]}</dt>
+                          <dd className="text-right">{formatearDinero(e.esperado)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+                <FormularioCerrar turnoId={caja.turno_id} nombre={caja.nombre} tenantId={tenantId} usuarioId={usuario.id} medios={ajustes.medios} />
                 <h3 className="font-semibold">Retiros e ingresos de efectivo</h3>
                 <FormularioMovimiento turnoId={caja.turno_id} operacionId={randomUUID()} nombre={caja.nombre} />
               </>
@@ -69,8 +88,7 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
                     <th scope="col" className="p-2 text-right">Efectivo esperado</th>
                     <th scope="col" className="p-2 text-right">Efectivo contado</th>
                     <th scope="col" className="p-2 text-right">Diferencia efectivo</th>
-                    <th scope="col" className="p-2 text-right">Diferencia tarjeta</th>
-                    <th scope="col" className="p-2 text-right">Diferencia transferencia</th>
+                    <th scope="col" className="p-2 text-right">Otros medios</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -84,11 +102,15 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
                       <td className={`p-2 text-right tabular-nums ${esPositivo(t.diferencia) ? "font-semibold text-error" : ""}`}>
                         {formatearDinero(t.diferencia)}
                       </td>
-                      {[t.diferencia_tarjeta, t.diferencia_transferencia].map((d, i) => (
-                        <td key={i} className={`p-2 text-right tabular-nums ${d && esPositivo(d) ? "font-semibold text-error" : ""}`}>
-                          {d === null ? "No se contó" : formatearDinero(d)}
-                        </td>
-                      ))}
+                      <td className="p-2 text-right tabular-nums">
+                        {t.otras.length === 0
+                          ? "No se contaron"
+                          : t.otras.map((o) => (
+                              <span key={o.medio} className={`block ${esPositivo(o.diferencia) ? "font-semibold text-error" : ""}`}>
+                                {NOMBRE_MEDIO[o.medio]}: {formatearDinero(o.diferencia)}
+                              </span>
+                            ))}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

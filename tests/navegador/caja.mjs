@@ -179,6 +179,7 @@ await p.goto(`${BASE}/caja/turno`);
 await p.getByLabel("Dinero contado en Caja 1").fill("54700");
 await p.getByLabel("Total del datáfono en Caja 1").fill("1190");
 await p.getByLabel("Total recibido por transferencia en Caja 1").fill("0");
+await p.getByLabel("Total recibido por otros medios en Caja 1").fill("0");
 await p.getByRole("button", { name: "Cerrar Caja 1" }).click();
 await p.getByRole("status", { name: "Resultado del cierre" }).waitFor();
 const resultado = await p.getByRole("status", { name: "Resultado del cierre" }).innerText();

@@ -191,3 +191,9 @@
 - **Motivo:** el cajero calculaba la diferencia a mano y hacía dos operaciones, con riesgo de dejar una sin la otra.
 - **Alternativas evaluadas:** una nota de crédito que el cliente usa después, que pide guardar saldos por cliente.
 - **Consecuencias:** el saldo a favor viaja con un medio interno que se compensa solo y no se cuenta en el cierre. La diferencia a favor del cliente sale en efectivo, y el negocio puede prohibirla. Requiere conexión. Los cambios usan los permisos y límites de las devoluciones.
+
+## 2026-11-16 — Medios de pago y cierre a ciegas por negocio
+
+- **Motivo:** no todas las tiendas tienen datáfono o reciben transferencias, y pedir contar un medio que no usan confunde.
+- **Alternativas evaluadas:** dejar los cuatro medios fijos y aceptar 0 en los que no se usan.
+- **Consecuencias:** el efectivo no se puede apagar. El cierre cuenta también **Otro**, que antes no se cuadraba. Apagar un medio no cambia las ventas pasadas. El cierre a ciegas sigue siendo lo recomendado y viene activado.

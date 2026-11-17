@@ -7,7 +7,9 @@ import type { EstadoFormulario } from "@/app/acciones/formulario";
 import { MEDIOS_PAGO, NOMBRE_MEDIO } from "@/lib/calculo-venta";
 import { formatearCantidad } from "@/lib/decimal";
 
-function CamposComunes({ v }: { v?: Record<string, string> }) {
+type Medio = (typeof MEDIOS_PAGO)[number];
+
+function CamposComunes({ v, medios }: { v?: Record<string, string>; medios: Medio[] }) {
   return (
     <>
       <label className="block font-medium">
@@ -17,21 +19,21 @@ function CamposComunes({ v }: { v?: Record<string, string> }) {
       <label className="block font-medium">
         Cómo se devuelve el dinero
         <select name="medio" defaultValue={v?.medio ?? "efectivo"} className="campo">
-          {MEDIOS_PAGO.map((m) => <option key={m} value={m}>{NOMBRE_MEDIO[m]}</option>)}
+          {medios.map((m) => <option key={m} value={m}>{NOMBRE_MEDIO[m]}</option>)}
         </select>
       </label>
     </>
   );
 }
 
-export function FormularioAnular({ ventaId, operacionId }: { ventaId: string; operacionId: string }) {
+export function FormularioAnular({ ventaId, operacionId, medios }: { ventaId: string; operacionId: string; medios: Medio[] }) {
   const [estado, accion, enviando] = useActionState(anularVentaAccion.bind(null, ventaId), {} as EstadoFormulario);
   const v = estado.valores;
   return (
     <form key={`${operacionId}${JSON.stringify(v)}`} action={accion} className="space-y-3">
       <input type="hidden" name="operacionId" value={v?.operacionId ?? operacionId} />
       <p>Devuelve lo que falte, regresa los productos al inventario y conserva la venta original.</p>
-      <CamposComunes v={v} />
+      <CamposComunes v={v} medios={medios} />
       <Aviso estado={estado} />
       <button className="boton-secundario" disabled={enviando}>{enviando ? "Anulando…" : "Anular venta"}</button>
     </form>
@@ -42,10 +44,12 @@ export function FormularioDevolver({
   ventaId,
   operacionId,
   lineas,
+  medios,
 }: {
   ventaId: string;
   operacionId: string;
   lineas: { id: string; descripcion: string; pendiente: string }[];
+  medios: Medio[];
 }) {
   const [estado, accion, enviando] = useActionState(devolverVentaAccion.bind(null, ventaId), {} as EstadoFormulario);
   const v = estado.valores;
@@ -58,7 +62,7 @@ export function FormularioDevolver({
           <input name={`cantidad_${l.id}`} inputMode="decimal" defaultValue={v?.[`cantidad_${l.id}`]} className="campo" />
         </label>
       ))}
-      <CamposComunes v={v} />
+      <CamposComunes v={v} medios={medios} />
       <label className="flex min-h-11 items-center gap-2">
         <input name="reingresa" type="checkbox" defaultChecked={v ? v.reingresa === "on" : true} className="size-5" />
         Los productos vuelven al inventario

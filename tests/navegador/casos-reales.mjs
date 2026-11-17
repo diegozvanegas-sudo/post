@@ -429,6 +429,7 @@ await caso("19. La caja de otra pantalla quedó cerrada", async () => {
   // Tarjeta: el forro del caso 5. Transferencia: 45.000 + 39.000, menos los 45.000 reembolsados en el caso 11.
   await pestaña.getByLabel("Total del datáfono en Caja 1").fill("22000");
   await pestaña.getByLabel("Total recibido por transferencia en Caja 1").fill("39000");
+  await pestaña.getByLabel("Total recibido por otros medios en Caja 1").fill("0");
   await pestaña.getByRole("button", { name: "Cerrar Caja 1" }).click();
   const r = pestaña.getByRole("status", { name: "Resultado del cierre" });
   await r.waitFor();

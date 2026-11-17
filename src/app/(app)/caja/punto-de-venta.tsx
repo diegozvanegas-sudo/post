@@ -287,6 +287,8 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     setLineas((actuales) => actuales.map((l) => (l.clave === clave ? { ...l, ...cambios } : l)));
   }
 
+  // Datos guardados antes de configurar los medios: se ofrecen todos.
+  const mediosActivos = datos?.ajustes?.medios ?? [...MEDIOS_PAGO];
   const saldoCambio = cambio ? calcularSaldo(cambio.lineas, devolverCant) : null;
   const problemaCambio = saldoCambio && "problema" in saldoCambio ? saldoCambio.problema : null;
   const saldo = saldoCambio && "saldo" in saldoCambio ? saldoCambio.saldo : cambio ? "0.00" : undefined;
@@ -780,7 +782,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                     className="campo"
                     onChange={(e) => setPagos((a) => a.map((x, j) => (j === i ? { ...x, medio: e.target.value as MedioPago } : x)))}
                   >
-                    {MEDIOS_PAGO.map((m) => <option key={m} value={m}>{NOMBRE_MEDIO[m]}</option>)}
+                    {mediosActivos.map((m) => <option key={m} value={m}>{NOMBRE_MEDIO[m]}</option>)}
                   </select>
                 </label>
                 <label className="block font-medium">
@@ -795,7 +797,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
             ))}
             <div className={`flex gap-4 ${saldoCubre ? "hidden" : ""}`}>
               {pagos.length < 4 && (
-                <button className="min-h-11 cursor-pointer underline" onClick={() => setPagos((a) => [...a, { medio: "tarjeta", valor: "" }])}>
+                <button className="min-h-11 cursor-pointer underline" onClick={() => setPagos((a) => [...a, { medio: mediosActivos.find((m) => m !== "efectivo") ?? "efectivo", valor: "" }])}>
                   Agregar otro medio
                 </button>
               )}

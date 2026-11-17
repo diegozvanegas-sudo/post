@@ -225,16 +225,19 @@ En **Abrir o cerrar caja** registra el dinero que sacas o metes durante el turno
 
 1. Espera a que la franja diga **Todo sincronizado**. Con ventas por subir, este equipo no deja cerrar.
 2. Haz el cierre del datáfono.
-3. Llena los tres campos. Lo esperado no se muestra antes, para que el conteo sea honesto. Los tres son obligatorios: escribe 0 si no hubo.
-   - **Dinero contado:** el efectivo de la caja.
+3. Llena un campo por cada medio que recibe el negocio. Son obligatorios: escribe 0 si no hubo.
+   - **Dinero contado:** el efectivo de la caja. Siempre está.
    - **Total del datáfono:** el que imprime el cierre del datáfono.
    - **Total recibido por transferencia:** Nequi, Daviplata y bancos, sumados según la app de cada uno.
+   - **Total recibido por otros medios:** bonos, vales u otros pagos registrados como Otro.
+
+   Con el cierre a ciegas, que viene activado, lo esperado no se muestra antes, para que el conteo sea honesto. Si el dueño lo desactiva, la pantalla muestra **Lo esperado ahora**.
 4. Pulsa **Cerrar**. Verás, por cada medio, lo esperado, lo contado y la diferencia. Lo que no cuadra dice **(no cuadra)**.
 
 - **Efectivo esperado** = dinero inicial + efectivo recibido − cambio + ingresos − retiros − efectivo devuelto.
 - **Tarjeta y transferencia esperadas** = lo cobrado por ese medio − lo devuelto por ese medio.
 
-Los pagos con el medio **Otro** no se cuadran en el cierre. El dueño y el administrador ven los últimos cierres en esa misma pantalla, con la diferencia de cada medio. Los cierres anteriores a este cambio dicen **No se contó** en tarjeta y transferencia.
+El dueño y el administrador ven los últimos cierres en esa misma pantalla, con la diferencia de cada medio. Los cierres hechos antes de contar por medio dicen **No se contaron**.
 
 ### Resumen del día
 
@@ -277,6 +280,8 @@ En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
 
 | Ajuste | Por defecto | Qué hace |
 |---|---|---|
+| Medios de pago | Todos | Los que la caja ofrece para cobrar y devolver, y los que se cuentan al cerrar. El efectivo siempre está |
+| Cierre a ciegas | Sí | Quien cierra no ve lo esperado antes de contar |
 | Permitir vender sin existencias | Sí | La venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión |
 | Exigir que el cajero escriba qué vendió | Sí | En productos con precio libre, como Varios |
 | Revisar las ventas de precio libre por encima de | Vacío | La venta se registra y queda por revisar. Vacío no revisa ninguna |

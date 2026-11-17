@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { CampoDinero } from "@/app/(app)/campo-dinero";
 import { Aviso } from "@/app/(app)/configuracion/aviso";
 import { configurarVentasAccion } from "@/app/acciones/caja";
+import { MEDIOS_PAGO, NOMBRE_MEDIO } from "@/lib/calculo-venta";
 import type { ConfiguracionVentas } from "@/server/negocio/ventas";
 
 export function FormularioVentas({ configuracion }: { configuracion: ConfiguracionVentas }) {
@@ -12,6 +13,30 @@ export function FormularioVentas({ configuracion }: { configuracion: Configuraci
   const marcada = (campo: string, guardada: boolean) => (v ? v[campo] === "on" : guardada);
   return (
     <form key={JSON.stringify(v ?? configuracion)} action={accion} className="max-w-2xl space-y-8">
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Medios de pago y cierre</legend>
+        <p className="text-suave">El efectivo siempre está. Al cerrar la caja se cuenta cada medio que recibes.</p>
+        <div className="flex flex-wrap gap-x-6">
+          {MEDIOS_PAGO.map((m) => (
+            <label key={m} className="flex min-h-11 items-center gap-2 font-medium">
+              <input
+                name="mediosPago"
+                value={m}
+                type="checkbox"
+                disabled={m === "efectivo"}
+                defaultChecked={m === "efectivo" || configuracion.medios_pago.includes(m)}
+                className="size-5"
+              />
+              {NOMBRE_MEDIO[m]}
+            </label>
+          ))}
+        </div>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input name="cierreACiegas" type="checkbox" defaultChecked={marcada("cierreACiegas", configuracion.cierre_a_ciegas)} className="size-5" />
+          Cierre a ciegas: quien cierra no ve lo esperado antes de contar
+        </label>
+      </fieldset>
+
       <fieldset className="space-y-3">
         <legend className="text-lg font-semibold">Existencias</legend>
         <label className="flex min-h-11 items-center gap-2 font-medium">

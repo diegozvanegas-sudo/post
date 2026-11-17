@@ -7,7 +7,7 @@ import { esPositivo, formatearDinero } from "@/lib/decimal";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
-import { datosCambio, obtenerVenta, reglasDevolucion } from "@/server/negocio/ventas";
+import { datosCambio, mediosActivos, obtenerVenta, reglasDevolucion } from "@/server/negocio/ventas";
 import { BotonImprimir, BotonRevisada, FormularioAnular, FormularioDevolver } from "./formularios";
 
 export default async function PaginaVenta({ params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +24,7 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
     .filter((l) => esPositivo(l.pendiente));
   const porRevisar = venta.revisiones.filter((r) => !r.revisada_en);
   const devolucion = await reglasDevolucion(contexto, venta.id);
+  const medios = await mediosActivos(contexto);
   const cambiable = puede(usuario.rol, "ventas:registrar") && (await datosCambio(contexto, venta.id)) !== null;
 
   return (
@@ -110,7 +111,7 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
                   {devolucion.limites.tope && `, hasta ${formatearDinero(devolucion.limites.tope)} por devolución`}.
                 </p>
               )}
-              <FormularioDevolver ventaId={venta.id} operacionId={randomUUID()} lineas={pendientes} />
+              <FormularioDevolver ventaId={venta.id} operacionId={randomUUID()} lineas={pendientes} medios={medios} />
             </section>
           )}
           {!devolucion.puede && "motivo" in devolucion && devolucion.motivo && (
@@ -119,7 +120,7 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
           {puede(usuario.rol, "ventas:anular") && (
             <section aria-labelledby="titulo-anular" className="space-y-3 rounded-lg bg-superficie p-4">
               <h2 id="titulo-anular" className="text-lg font-semibold">Anular la venta</h2>
-              <FormularioAnular ventaId={venta.id} operacionId={randomUUID()} />
+              <FormularioAnular ventaId={venta.id} operacionId={randomUUID()} medios={medios} />
             </section>
           )}
         </div>

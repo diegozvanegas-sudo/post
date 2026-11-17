@@ -20,7 +20,8 @@ export type ProductoCaja = {
 };
 
 export type CajaLocal = { id: string; nombre: string; serie: string; turno_id: string | null };
-export type AjustesCaja = { notaPrecioLibreObligatoria: boolean };
+/** `medios` puede faltar en datos guardados antes de que existiera: entonces se usan todos. */
+export type AjustesCaja = { notaPrecioLibreObligatoria: boolean; medios?: MedioPago[] };
 export type DatosCaja = { cajas: CajaLocal[]; catalogo: ProductoCaja[]; ajustes?: AjustesCaja };
 export type Rango = { cajaId: string; serie: string; siguiente: number; hasta: number };
 

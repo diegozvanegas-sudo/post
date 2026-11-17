@@ -6,6 +6,7 @@ import { cerrarPool, conTenant } from "@/server/db/pool";
 import {
   abrirTurno,
   cerrarTurno,
+  esperadoDelTurno,
   obtenerCierre,
   obtenerDatosCaja,
   pedirRango,
@@ -23,6 +24,7 @@ import {
   guardarConfiguracionVentas,
   listarVentas,
   marcarRevisada,
+  mediosActivos,
   obtenerConfiguracionVentas,
   obtenerVenta,
   reglasDevolucion,
@@ -373,7 +375,7 @@ describe("anular y devolver", () => {
     const e = await escenario();
     const entrada = e.venta();
     await registrarVenta(e.cajero, entrada);
-    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "52380", tarjeta: "0", transferencia: "0" });
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "52380", tarjeta: "0", transferencia: "0", otro: "0" });
     await expect(anularVenta(e.dueno, entrada.id, base())).rejects.toThrow(/Abre la caja/);
   });
 });
@@ -391,16 +393,16 @@ describe("caja", () => {
     await registrarMovimientoCaja(e.cajero, { operacionId: randomUUID(), turnoId: e.turnoId, tipo: "retiro", valor: "10000", motivo: "Consignación" });
     await registrarMovimientoCaja(e.cajero, { operacionId: randomUUID(), turnoId: e.turnoId, tipo: "ingreso", valor: "500", motivo: "Monedas" });
 
-    const cierre = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "42800", tarjeta: "0", transferencia: "0" });
+    const cierre = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "42800", tarjeta: "0", transferencia: "0", otro: "0" });
     expect(cierre).toMatchObject({ esperado: "42880.00", contado: "42800.00", diferencia: "-80.00" });
-    const repetido = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "1", tarjeta: "0", transferencia: "0" });
+    const repetido = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "1", tarjeta: "0", transferencia: "0", otro: "0" });
     expect(repetido).toMatchObject({ contado: "42800.00" });
   });
 
   it("no abre dos turnos en la misma caja y permite abrir tras cerrar", async () => {
     const e = await escenario();
     await expect(abrirTurno(e.cajero, { cajaId: e.cajaId, base: "0" })).rejects.toThrow(/ya está abierta/);
-    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0" });
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0", otro: "0" });
     await expect(abrirTurno(e.cajero, { cajaId: e.cajaId, base: "0" })).resolves.toBeTruthy();
   });
 
@@ -409,13 +411,13 @@ describe("caja", () => {
     const retiro = { operacionId: randomUUID(), turnoId: e.turnoId, tipo: "retiro", valor: "1000", motivo: "Consignación" };
     expect(await registrarMovimientoCaja(e.cajero, retiro)).toBe(true);
     expect(await registrarMovimientoCaja(e.cajero, retiro)).toBe(false);
-    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "49000", tarjeta: "0", transferencia: "0" });
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "49000", tarjeta: "0", transferencia: "0", otro: "0" });
     await expect(registrarMovimientoCaja(e.cajero, { ...retiro, operacionId: randomUUID() })).rejects.toThrow(/cerrada/);
   });
 
   it("una venta sin conexión que llega tras el cierre queda para revisión; en línea se rechaza", async () => {
     const e = await escenario();
-    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0" });
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0", otro: "0" });
     await expect(registrarVenta(e.cajero, e.venta())).rejects.toThrow(/cerrada/);
     const r = await registrarVenta(e.cajero, e.venta({ origen: "sin_conexion" }));
     expect(r.revision[0]).toMatch(/cerrada/);
@@ -443,38 +445,39 @@ describe("cierre por medio de pago y resumen del día", () => {
 
   it("cuadra efectivo, datáfono y transferencias por separado", async () => {
     const e = await diaConVentas();
-    const cierre = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1300" });
+    const cierre = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1300", otro: "0" });
     expect(cierre.conteos).toEqual([
       { medio: "efectivo", esperado: "53380.00", contado: "53380.00", diferencia: "0.00" },
       { medio: "tarjeta", esperado: "1190.00", contado: "1190.00", diferencia: "0.00" },
       { medio: "transferencia", esperado: "1380.00", contado: "1300.00", diferencia: "-80.00" },
+      { medio: "otro", esperado: "0.00", contado: "0.00", diferencia: "0.00" },
     ]);
     expect((await obtenerCierre(e.cajero, e.turnoId))!.conteos).toEqual(cierre.conteos);
   });
 
   it("un cierre repetido no duplica ni cambia los conteos", async () => {
     const e = await diaConVentas();
-    const pedido = { turnoId: e.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1380" };
+    const pedido = { turnoId: e.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1380", otro: "0" };
     const [a, b] = await Promise.all([cerrarTurno(e.cajero, pedido), cerrarTurno(e.cajero, pedido)]);
     expect(b.conteos).toEqual(a.conteos);
     const otro = await cerrarTurno(e.cajero, { ...pedido, tarjeta: "999" });
     expect(otro.conteos.find((c) => c.medio === "tarjeta")!.contado).toBe("1190.00");
     const { rows } = await conTenant(e.tenantId, (tx) => tx.query("select 1 from conteos_cierre where turno_id = $1", [e.turnoId]));
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
   });
 
   it("exige los tres conteos, aunque sean cero", async () => {
     const e = await escenario();
-    await expect(cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", transferencia: "0" })).rejects.toThrow(/datáfono/);
+    await expect(cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", transferencia: "0", otro: "0" })).rejects.toThrow(/datáfono/);
     await expect(cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0" })).rejects.toThrow(/transferencias/);
-    await expect(cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "-1", transferencia: "0" })).rejects.toThrow(/datáfono/);
-    const r = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0" });
+    await expect(cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "-1", transferencia: "0", otro: "0" })).rejects.toThrow(/datáfono/);
+    const r = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0", otro: "0" });
     expect(r.conteos.every((c) => c.diferencia === "0.00")).toBe(true);
   });
 
   it("la base de datos impide editar o borrar un conteo", async () => {
     const e = await escenario();
-    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0" });
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "0", otro: "0" });
     for (const consulta of ["update conteos_cierre set contado = 1", "delete from conteos_cierre"]) {
       await expect(conTenant(e.tenantId, (tx) => tx.query(consulta))).rejects.toThrow(/permission denied/);
     }
@@ -482,7 +485,7 @@ describe("cierre por medio de pago y resumen del día", () => {
 
   it("resume ventas, devoluciones, medios, cierres y ganancia del día", async () => {
     const e = await diaConVentas();
-    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1380" });
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1380", otro: "0" });
     const r = await resumenDelDia(e.dueno, hoyEnColombia());
     expect(r.total).toMatchObject({ ventas: "3", vendido: "7140.00", anulaciones: "0", devoluciones: "1", devuelto: "1190.00", neto: "5950.00" });
     expect(r.cajas).toHaveLength(1);
@@ -494,7 +497,7 @@ describe("cierre por medio de pago y resumen del día", () => {
     // 3 ventas de 2 unidades: 6000 sin IVA y 4200 de costo. Se devuelve 1 unidad: 1000 y 700.
     expect(r.ganancia).toEqual({ ventasSinIva: "5000.00", costo: "3500.00", ganancia: "1500.00", lineasSinCosto: "0", ventasSinCosto: "0.00" });
     expect(r.cierres).toHaveLength(1);
-    expect(r.cierres[0].conteos).toHaveLength(3);
+    expect(r.cierres[0].conteos).toHaveLength(4);
   });
 
   it("separa lo vendido sin costo para no inflar la ganancia", async () => {
@@ -531,7 +534,7 @@ describe("cierre por medio de pago y resumen del día", () => {
   it("un negocio no ve los conteos ni el resumen de otro", async () => {
     const a = await diaConVentas();
     const b = await escenario();
-    await cerrarTurno(a.cajero, { turnoId: a.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1380" });
+    await cerrarTurno(a.cajero, { turnoId: a.turnoId, contado: "53380", tarjeta: "1190", transferencia: "1380", otro: "0" });
     expect(await obtenerCierre(b.cajero, a.turnoId)).toBeNull();
     const r = await resumenDelDia(b.dueno, hoyEnColombia());
     expect(r.total.ventas).toBe("0");
@@ -884,6 +887,62 @@ describe("cambio de producto", () => {
   });
 });
 
+describe("medios de pago y cierre configurables", () => {
+  it("el cierre cuenta solo los medios activos, y el efectivo siempre", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { mediosPago: ["tarjeta"] });
+    expect((await obtenerConfiguracionVentas(e.dueno)).medios_pago).toEqual(["efectivo", "tarjeta"]);
+    expect((await obtenerDatosCaja(e.cajero)).ajustes.medios).toEqual(["efectivo", "tarjeta"]);
+    await expect(cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000" })).rejects.toThrow(/datáfono/);
+    const r = await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "0", transferencia: "999" });
+    expect(r.conteos.map((c) => c.medio)).toEqual(["efectivo", "tarjeta"]);
+  });
+
+  it("no se puede quitar el efectivo ni agregar un medio que no existe", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { mediosPago: [] });
+    expect((await obtenerConfiguracionVentas(e.dueno)).medios_pago).toEqual(["efectivo"]);
+    await expect(guardarConfiguracionVentas(e.dueno, { mediosPago: ["bitcoin"] })).rejects.toThrow(/no válido/);
+    await expect(conTenant(e.tenantId, (tx) => tx.query("update tenants set medios_pago = array['tarjeta'] where id = $1", [e.tenantId]))).rejects.toThrow(
+      /check/,
+    );
+  });
+
+  it("un medio apagado no se puede cobrar en línea; sin conexión queda por revisar", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { mediosPago: ["tarjeta"] });
+    const transferencia = [{ medio: "transferencia", valor: "2380" }];
+    await expect(registrarVenta(e.cajero, e.venta({ pagos: transferencia }))).rejects.toThrow(/no recibe pagos con Transferencia/);
+    const r = await registrarVenta(e.cajero, e.venta({ origen: "sin_conexion", pagos: transferencia }));
+    expect(r.estado).toBe("aplicada");
+    expect(r.revision[0]).toMatch(/no recibe pagos con Transferencia/);
+  });
+
+  it("no devuelve dinero por un medio apagado", async () => {
+    const e = await escenario();
+    const entrada = e.venta();
+    await registrarVenta(e.cajero, entrada);
+    await guardarConfiguracionVentas(e.dueno, { mediosPago: ["tarjeta"] });
+    await expect(anularVenta(e.dueno, entrada.id, { operacionId: randomUUID(), motivo: "Prueba", medio: "otro" })).rejects.toThrow(/no devuelve dinero por Otro/);
+    expect(await mediosActivos(e.cajero)).toEqual(["efectivo", "tarjeta"]);
+  });
+
+  it("con el cierre a ciegas no se ve lo esperado; sin él, sí, solo con la caja abierta", async () => {
+    const e = await escenario();
+    await registrarVenta(e.cajero, e.venta({ pagos: [{ medio: "tarjeta", valor: "2380" }] }));
+    expect(await esperadoDelTurno(e.cajero, e.turnoId)).toBeNull();
+    await guardarConfiguracionVentas(e.dueno, { cierreACiegas: false, mediosPago: ["tarjeta"] });
+    expect(await esperadoDelTurno(e.cajero, e.turnoId)).toEqual([
+      { medio: "efectivo", esperado: "50000.00" },
+      { medio: "tarjeta", esperado: "2380.00" },
+    ]);
+    await cerrarTurno(e.cajero, { turnoId: e.turnoId, contado: "50000", tarjeta: "2380" });
+    expect(await esperadoDelTurno(e.cajero, e.turnoId)).toBeNull();
+    const otro = await escenario();
+    expect(await esperadoDelTurno(otro.cajero, e.turnoId)).toBeNull();
+  });
+});
+
 describe("existencias en la caja", () => {
   it("los datos de caja traen la existencia y bajan con cada venta", async () => {
     const e = await escenario();
@@ -949,7 +1008,7 @@ describe("aislamiento e inmutabilidad", () => {
     await expect(
       registrarVenta(b.cajero, b.venta({ lineas: [{ varianteId: a.varianteId, cantidad: "1", precio: "1190", descuento: "0", tasa: "19" }] })),
     ).rejects.toThrow(/Producto no encontrado/);
-    await expect(cerrarTurno(b.cajero, { turnoId: a.turnoId, contado: "0", tarjeta: "0", transferencia: "0" })).rejects.toThrow(/no encontrado/);
+    await expect(cerrarTurno(b.cajero, { turnoId: a.turnoId, contado: "0", tarjeta: "0", transferencia: "0", otro: "0" })).rejects.toThrow(/no encontrado/);
     await expect(pedirRango(b.cajero, { cajaId: a.cajaId, dispositivoId: randomUUID() })).rejects.toThrow(/no encontrada/);
 
     // El mismo identificador en otro negocio es otra venta: no revela ni toca la primera.

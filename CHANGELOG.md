@@ -1,5 +1,17 @@
 # Cambios
 
+## 2026-11-16 — Medios de pago y cierre configurables
+
+**Añadido**
+
+- En **Configurar ventas**: qué medios de pago recibe el negocio y si el cierre es a ciegas. Migración `0010_medios_y_cierre.sql`: ejecuta `npm run db:migrar`.
+- Sin cierre a ciegas, la pantalla de turnos muestra lo esperado de cada caja abierta.
+
+**Cambiado**
+
+- El cierre cuenta cada medio activo, también **Otro**. El historial muestra la diferencia de cada medio.
+- La caja y los formularios de devolución solo ofrecen los medios activos.
+
 ## 2026-11-16 — Cambio de producto en un solo paso
 
 **Añadido**

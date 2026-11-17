@@ -55,6 +55,8 @@ export async function configurarVentasAccion(_previo: EstadoFormulario, formular
     revisarDevolucionesCajero: marcada("revisarDevolucionesCajero"),
     permitirCambios: marcada("permitirCambios"),
     cambioDevuelveDinero: marcada("cambioDevuelveDinero"),
+    mediosPago: formulario.getAll("mediosPago").map(String),
+    cierreACiegas: marcada("cierreACiegas"),
   };
   return ejecutar(() => guardarConfiguracionVentas(contexto, entrada), "Configuración guardada.", formulario);
 }

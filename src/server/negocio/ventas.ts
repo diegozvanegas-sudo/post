@@ -7,6 +7,7 @@ import {
   type MedioRegistrado,
   MEDIOS_PAGO,
   mismoDinero,
+  NOMBRE_MEDIO,
   restarCantidades,
   sumarCantidades,
   sumarDinero,
@@ -168,8 +169,13 @@ async function registrarVentaEn(tx: Tx, actor: Actor, datos: DatosVenta, calculo
     vender_sin_existencias: boolean;
     precio_libre_nota_obligatoria: boolean;
     precio_libre_tope: string | null;
-  }>("select vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope from tenants where id = $1", [actor.tenantId]);
+    medios_pago: string[];
+  }>("select vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope, medios_pago from tenants where id = $1", [actor.tenantId]);
   const ajustes = negocio[0];
+  // "cambio" es interno: solo lo agrega el servidor en un cambio de producto.
+  for (const medio of new Set(datos.pagos.map((p) => p.medio))) {
+    if (medio !== "cambio" && !ajustes.medios_pago.includes(medio)) observar(`Este negocio no recibe pagos con ${NOMBRE_MEDIO[medio]}.`);
+  }
 
   for (const [i, linea] of datos.lineas.entries()) {
     const actual = porId.get(linea.varianteId)!;
@@ -336,6 +342,13 @@ async function aplicarDevolucionEn(tx: Tx, actor: Actor, pedido: PedidoDevolucio
   if (!venta) throw new ErrorNegocio("Venta no encontrada.");
   if (venta.anulada) throw new ErrorNegocio("Esta venta ya está anulada.");
   const reglas = pedido.restringida ? await reglasCajero(tx, actor.tenantId, pedido.ventaId) : null;
+  if (pedido.medio !== "cambio") {
+    const { rows: medios } = await tx.query<{ activo: boolean }>("select $2 = any (medios_pago) as activo from tenants where id = $1", [
+      actor.tenantId,
+      pedido.medio,
+    ]);
+    if (!medios[0]?.activo) throw new ErrorNegocio(`Este negocio no devuelve dinero por ${NOMBRE_MEDIO[pedido.medio]}.`);
+  }
 
   const { rows: turnos } = await tx.query<{ id: string }>(
     "select id from turnos_caja where caja_id = $1 and cerrado_en is null for share",
@@ -779,6 +792,15 @@ export async function reglasDevolucion(actor: Actor, ventaId: string) {
   });
 }
 
+/** Los medios que el negocio recibe y con los que devuelve dinero. */
+export async function mediosActivos(actor: Actor) {
+  exigir(actor, "ventas:ver");
+  const { rows } = await conTenant(actor.tenantId, (tx) =>
+    tx.query<{ medios_pago: string[] }>("select medios_pago from tenants where id = $1", [actor.tenantId]),
+  );
+  return MEDIOS_PAGO.filter((m) => rows[0].medios_pago.includes(m));
+}
+
 export type ConfiguracionVentas = {
   vender_sin_existencias: boolean;
   precio_libre_nota_obligatoria: boolean;
@@ -789,11 +811,13 @@ export type ConfiguracionVentas = {
   revisar_devoluciones_cajero: boolean;
   permitir_cambios: boolean;
   cambio_devuelve_dinero: boolean;
+  medios_pago: (typeof MEDIOS_PAGO)[number][];
+  cierre_a_ciegas: boolean;
 };
 
 const COLUMNAS_CONFIGURACION = `vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope,
   cajero_devuelve, plazo_devolucion_cajero_dias, tope_devolucion_cajero, revisar_devoluciones_cajero,
-  permitir_cambios, cambio_devuelve_dinero`;
+  permitir_cambios, cambio_devuelve_dinero, medios_pago, cierre_a_ciegas`;
 
 const dineroOpcional = (nombre: string) =>
   z.string().trim().transform((v) => v || null).pipe(campoDecimal(2, nombre).nullable()).optional();
@@ -823,6 +847,12 @@ const configuracionSchema = z.object({
   revisarDevolucionesCajero: z.boolean().optional(),
   permitirCambios: z.boolean().optional(),
   cambioDevuelveDinero: z.boolean().optional(),
+  // El efectivo siempre queda: de él sale el cambio.
+  mediosPago: z
+    .array(z.enum(MEDIOS_PAGO, "Medio de pago no válido."))
+    .transform((m) => MEDIOS_PAGO.filter((x) => x === "efectivo" || m.includes(x)))
+    .optional(),
+  cierreACiegas: z.boolean().optional(),
 });
 
 /** Solo cambia lo que llega. */
@@ -843,7 +873,9 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
          tope_devolucion_cajero = case when $8 then $9::numeric else tope_devolucion_cajero end,
          revisar_devoluciones_cajero = coalesce($10, revisar_devoluciones_cajero),
          permitir_cambios = coalesce($11, permitir_cambios),
-         cambio_devuelve_dinero = coalesce($12, cambio_devuelve_dinero)
+         cambio_devuelve_dinero = coalesce($12, cambio_devuelve_dinero),
+         medios_pago = coalesce($13::text[], medios_pago),
+         cierre_a_ciegas = coalesce($14, cierre_a_ciegas)
        where id = $1 returning ${COLUMNAS_CONFIGURACION}`,
       [
         actor.tenantId,
@@ -858,6 +890,8 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
         datos.revisarDevolucionesCajero ?? null,
         datos.permitirCambios ?? null,
         datos.cambioDevuelveDinero ?? null,
+        datos.mediosPago ?? null,
+        datos.cierreACiegas ?? null,
       ],
     );
     await registrarAuditoria(tx, {

@@ -51,7 +51,19 @@ export function FormularioMovimiento({ turnoId, operacionId, nombre }: { turnoId
   );
 }
 
-export function FormularioCerrar(props: { turnoId: string; nombre: string; tenantId: string; usuarioId: string }) {
+const CAMPOS_CIERRE: Record<"tarjeta" | "transferencia" | "otro", { etiqueta: string; ayuda: string }> = {
+  tarjeta: { etiqueta: "Total del datáfono", ayuda: "El que imprime el cierre del datáfono. Escribe 0 si no hubo pagos con tarjeta." },
+  transferencia: { etiqueta: "Total recibido por transferencia", ayuda: "Nequi, Daviplata y bancos, según la app. Escribe 0 si no hubo." },
+  otro: { etiqueta: "Total recibido por otros medios", ayuda: "Bonos, vales u otros pagos que registraste como Otro. Escribe 0 si no hubo." },
+};
+
+export function FormularioCerrar(props: {
+  turnoId: string;
+  nombre: string;
+  tenantId: string;
+  usuarioId: string;
+  medios: ("efectivo" | "tarjeta" | "transferencia" | "otro")[];
+}) {
   const [estado, accion, enviando] = useActionState(cerrarTurnoAccion, {});
   const [pendientes, setPendientes] = useState(0);
   const { tenantId, usuarioId } = props;
@@ -71,20 +83,18 @@ export function FormularioCerrar(props: { turnoId: string; nombre: string; tenan
         Dinero contado en {props.nombre}
         <CampoDinero name="contado" required defaultValue={estado.valores?.contado} />
       </label>
-      <div>
-        <label className="block font-medium">
-          Total del datáfono en {props.nombre}
-          <CampoDinero name="tarjeta" required defaultValue={estado.valores?.tarjeta} aria-describedby={`ayuda-tarjeta-${props.turnoId}`} />
-        </label>
-        <p id={`ayuda-tarjeta-${props.turnoId}`} className="mt-1 text-sm">El que imprime el cierre del datáfono. Escribe 0 si no hubo pagos con tarjeta.</p>
-      </div>
-      <div>
-        <label className="block font-medium">
-          Total recibido por transferencia en {props.nombre}
-          <CampoDinero name="transferencia" required defaultValue={estado.valores?.transferencia} aria-describedby={`ayuda-transferencia-${props.turnoId}`} />
-        </label>
-        <p id={`ayuda-transferencia-${props.turnoId}`} className="mt-1 text-sm">Nequi, Daviplata y bancos, según la app. Escribe 0 si no hubo.</p>
-      </div>
+      {props.medios.filter((m) => m !== "efectivo").map((medio) => {
+        const c = CAMPOS_CIERRE[medio];
+        return (
+          <div key={medio}>
+            <label className="block font-medium">
+              {c.etiqueta} en {props.nombre}
+              <CampoDinero name={medio} required defaultValue={estado.valores?.[medio]} aria-describedby={`ayuda-${medio}-${props.turnoId}`} />
+            </label>
+            <p id={`ayuda-${medio}-${props.turnoId}`} className="mt-1 text-sm">{c.ayuda}</p>
+          </div>
+        );
+      })}
       <label className="block font-medium">
         Notas (opcional)
         <input name="notas" maxLength={300} defaultValue={estado.valores?.notas} className="campo" />
