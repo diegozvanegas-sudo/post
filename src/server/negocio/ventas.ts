@@ -11,6 +11,8 @@ import {
   restarCantidades,
   sumarCantidades,
   sumarDinero,
+  superaPorcentaje,
+  textoPorcentaje,
 } from "@/lib/calculo-venta";
 import { campoCantidad, campoDecimal, esPositivo, formatearDinero } from "@/lib/decimal";
 import { puede } from "@/lib/permisos";
@@ -126,13 +128,6 @@ async function registrarVentaEn(tx: Tx, actor: Actor, datos: DatosVenta, calculo
   if (!bodegas[0]) throw new ErrorNegocio("Esta sucursal no tiene una bodega activa.");
   const bodegaId = bodegas[0].id;
 
-  if (esPositivo(calculo.descuento) && !puede(actor.usuario.rol, "ventas:descontar")) {
-    if (enLinea) throw new ErrorPermiso();
-    revision.push("Descuento aplicado por un usuario sin ese permiso.");
-  }
-  if (esPositivo(calculo.descuento) && !datos.motivoDescuento) {
-    observar("Escribe el motivo del descuento.");
-  }
 
   const ids = [...new Set(datos.lineas.map((l) => l.varianteId))];
   // Bloquea en orden fijo: dos ventas simultáneas se turnan y no se traban entre sí.
@@ -170,8 +165,32 @@ async function registrarVentaEn(tx: Tx, actor: Actor, datos: DatosVenta, calculo
     precio_libre_nota_obligatoria: boolean;
     precio_libre_tope: string | null;
     medios_pago: string[];
-  }>("select vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope, medios_pago from tenants where id = $1", [actor.tenantId]);
+    cajero_descuenta: boolean;
+    descuento_maximo_cajero: string | null;
+    motivo_descuento_obligatorio: boolean;
+  }>(
+    `select vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope, medios_pago,
+            cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio
+     from tenants where id = $1`,
+    [actor.tenantId],
+  );
   const ajustes = negocio[0];
+
+  // El dueño y el administrador descuentan sin tope. Quien vende, solo si el negocio lo permite y hasta su porcentaje.
+  if (esPositivo(calculo.descuento)) {
+    if (!puede(actor.usuario.rol, "ventas:descontar")) {
+      if (!ajustes.cajero_descuenta) {
+        if (enLinea) throw new ErrorPermiso();
+        revision.push("Descuento aplicado por un usuario sin ese permiso.");
+      } else if (ajustes.descuento_maximo_cajero) {
+        const bruto = sumarDinero(calculo.lineas.map((l) => l.bruto));
+        if (superaPorcentaje(calculo.descuento, bruto, ajustes.descuento_maximo_cajero)) {
+          observar(`El descuento supera el ${textoPorcentaje(ajustes.descuento_maximo_cajero)}% que puede dar el cajero.`);
+        }
+      }
+    }
+    if (!datos.motivoDescuento && ajustes.motivo_descuento_obligatorio) observar("Escribe el motivo del descuento.");
+  }
   // "cambio" es interno: solo lo agrega el servidor en un cambio de producto.
   for (const medio of new Set(datos.pagos.map((p) => p.medio))) {
     if (medio !== "cambio" && !ajustes.medios_pago.includes(medio)) observar(`Este negocio no recibe pagos con ${NOMBRE_MEDIO[medio]}.`);
@@ -813,11 +832,15 @@ export type ConfiguracionVentas = {
   cambio_devuelve_dinero: boolean;
   medios_pago: (typeof MEDIOS_PAGO)[number][];
   cierre_a_ciegas: boolean;
+  cajero_descuenta: boolean;
+  descuento_maximo_cajero: string | null;
+  motivo_descuento_obligatorio: boolean;
 };
 
 const COLUMNAS_CONFIGURACION = `vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope,
   cajero_devuelve, plazo_devolucion_cajero_dias, tope_devolucion_cajero, revisar_devoluciones_cajero,
-  permitir_cambios, cambio_devuelve_dinero, medios_pago, cierre_a_ciegas`;
+  permitir_cambios, cambio_devuelve_dinero, medios_pago, cierre_a_ciegas,
+  cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio`;
 
 const dineroOpcional = (nombre: string) =>
   z.string().trim().transform((v) => v || null).pipe(campoDecimal(2, nombre).nullable()).optional();
@@ -853,6 +876,21 @@ const configuracionSchema = z.object({
     .transform((m) => MEDIOS_PAGO.filter((x) => x === "efectivo" || m.includes(x)))
     .optional(),
   cierreACiegas: z.boolean().optional(),
+  cajeroDescuenta: z.boolean().optional(),
+  // Vacío, sin tope.
+  descuentoMaximoCajero: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(",", ".") || null)
+    .pipe(
+      z
+        .string()
+        .regex(/^\d{1,3}(\.\d{1,2})?$/, "Escribe el porcentaje de 1 a 100, con hasta dos decimales.")
+        .refine((v) => Number(v) > 0 && Number(v) <= 100, "Escribe el porcentaje de 1 a 100, con hasta dos decimales.")
+        .nullable(),
+    )
+    .optional(),
+  motivoDescuentoObligatorio: z.boolean().optional(),
 });
 
 /** Solo cambia lo que llega. */
@@ -875,7 +913,10 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
          permitir_cambios = coalesce($11, permitir_cambios),
          cambio_devuelve_dinero = coalesce($12, cambio_devuelve_dinero),
          medios_pago = coalesce($13::text[], medios_pago),
-         cierre_a_ciegas = coalesce($14, cierre_a_ciegas)
+         cierre_a_ciegas = coalesce($14, cierre_a_ciegas),
+         cajero_descuenta = coalesce($15, cajero_descuenta),
+         descuento_maximo_cajero = case when $16 then $17::numeric else descuento_maximo_cajero end,
+         motivo_descuento_obligatorio = coalesce($18, motivo_descuento_obligatorio)
        where id = $1 returning ${COLUMNAS_CONFIGURACION}`,
       [
         actor.tenantId,
@@ -892,6 +933,10 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
         datos.cambioDevuelveDinero ?? null,
         datos.mediosPago ?? null,
         datos.cierreACiegas ?? null,
+        datos.cajeroDescuenta ?? null,
+        datos.descuentoMaximoCajero !== undefined,
+        datos.descuentoMaximoCajero ?? null,
+        datos.motivoDescuentoObligatorio ?? null,
       ],
     );
     await registrarAuditoria(tx, {

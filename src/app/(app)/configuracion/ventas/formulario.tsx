@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { CampoDinero } from "@/app/(app)/campo-dinero";
 import { Aviso } from "@/app/(app)/configuracion/aviso";
 import { configurarVentasAccion } from "@/app/acciones/caja";
-import { MEDIOS_PAGO, NOMBRE_MEDIO } from "@/lib/calculo-venta";
+import { MEDIOS_PAGO, NOMBRE_MEDIO, textoPorcentaje } from "@/lib/calculo-venta";
 import type { ConfiguracionVentas } from "@/server/negocio/ventas";
 
 export function FormularioVentas({ configuracion }: { configuracion: ConfiguracionVentas }) {
@@ -34,6 +34,37 @@ export function FormularioVentas({ configuracion }: { configuracion: Configuraci
         <label className="flex min-h-11 items-center gap-2 font-medium">
           <input name="cierreACiegas" type="checkbox" defaultChecked={marcada("cierreACiegas", configuracion.cierre_a_ciegas)} className="size-5" />
           Cierre a ciegas: quien cierra no ve lo esperado antes de contar
+        </label>
+      </fieldset>
+
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Descuentos</legend>
+        <p className="text-suave">El dueño y el administrador siempre pueden descontar, sin tope.</p>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input name="cajeroDescuenta" type="checkbox" defaultChecked={marcada("cajeroDescuenta", configuracion.cajero_descuenta)} className="size-5" />
+          El cajero puede dar descuentos
+        </label>
+        <div>
+          <label className="block max-w-xs font-medium">
+            Descuento máximo del cajero, en porcentaje
+            <input
+              name="descuentoMaximoCajero"
+              inputMode="decimal"
+              defaultValue={v ? v.descuentoMaximoCajero : (configuracion.descuento_maximo_cajero ? textoPorcentaje(configuracion.descuento_maximo_cajero) : "")}
+              aria-describedby="ayuda-descuento"
+              className="campo"
+            />
+          </label>
+          <p id="ayuda-descuento" className="text-suave">Sobre el valor de la venta antes de descuentos. Vacío, sin tope.</p>
+        </div>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input
+            name="motivoDescuentoObligatorio"
+            type="checkbox"
+            defaultChecked={marcada("motivoDescuentoObligatorio", configuracion.motivo_descuento_obligatorio)}
+            className="size-5"
+          />
+          Exigir el motivo de cada descuento
         </label>
       </fieldset>
 

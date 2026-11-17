@@ -95,7 +95,7 @@ El dueño puede hacerlo con todos, menos su propia cuenta. El administrador solo
 |---|---|---|---|---|---|---|---|---|
 | Dueño | Sí | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
 | Administrador | Sí | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
-| Cajero | No | Sí | No | No | No | Sí | Devolver, si el negocio lo activa | No |
+| Cajero | No | Sí | No | No | No | Sí | Descontar y devolver, si el negocio lo activa | No |
 | Bodeguero | No | Sí | No | No | Sí | No | No | No |
 | Vendedor | No | Sí | No | No | No | No | No | No |
 
@@ -186,7 +186,7 @@ Abrir la caja requiere conexión. Ábrela antes de empezar, aunque el internet s
 4. Si paga con dos medios, usa **Agregar otro medio**. Solo el efectivo puede dar cambio.
 5. Pulsa **Cobrar**. Aparece el recibo, que puedes imprimir.
 
-Los descuentos son solo para dueño y administrador, se escriben por producto como valor en pesos y piden un motivo.
+Los descuentos se escriben por producto, como valor en pesos. El dueño y el administrador siempre pueden darlos. El cajero, solo si el negocio lo permite y hasta su porcentaje máximo. Por defecto piden un motivo.
 
 ### Vender algo que no está creado: Varios
 
@@ -282,6 +282,9 @@ En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
 |---|---|---|
 | Medios de pago | Todos | Los que la caja ofrece para cobrar y devolver, y los que se cuentan al cerrar. El efectivo siempre está |
 | Cierre a ciegas | Sí | Quien cierra no ve lo esperado antes de contar |
+| El cajero puede dar descuentos | No | Le muestra el campo de descuento en la caja |
+| Descuento máximo del cajero, en porcentaje | Vacío | Sobre el valor de la venta antes de descuentos. Vacío, sin tope. Sin conexión, un descuento mayor se acepta y queda por revisar |
+| Exigir el motivo de cada descuento | Sí | Para todos, también el dueño |
 | Permitir vender sin existencias | Sí | La venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión |
 | Exigir que el cajero escriba qué vendió | Sí | En productos con precio libre, como Varios |
 | Revisar las ventas de precio libre por encima de | Vacío | La venta se registra y queda por revisar. Vacío no revisa ninguna |

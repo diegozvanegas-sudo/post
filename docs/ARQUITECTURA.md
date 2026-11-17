@@ -104,6 +104,8 @@ cajas ─┬─ rangos_consecutivos
 
 **Medios y cierre.** `tenants.medios_pago` lista los medios activos; la base exige que incluya el efectivo. Una venta en línea con un medio apagado se rechaza y una sin conexión queda por revisar. El cierre exige un conteo por medio activo y escribe una fila por cada uno en `conteos_cierre`. Con `cierre_a_ciegas` apagado, `esperadoDelTurno` devuelve lo esperado de un turno abierto.
 
+**Descuentos.** Sin `ventas:descontar`, quien vende puede descontar si `tenants.cajero_descuenta` está activo. El tope se compara en enteros exactos con `superaPorcentaje`, sobre el valor de la venta antes de descuentos. La caja aplica la misma regla antes de cobrar.
+
 **Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en hora de Colombia dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
 
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).

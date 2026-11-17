@@ -47,15 +47,27 @@ export async function obtenerDatosCaja(actor: Actor) {
        where v.activo and p.activo
        order by p.nombre, v.nombre`,
     );
-    const ajustes = await tx.query<{ precio_libre_nota_obligatoria: boolean }>(
-      "select precio_libre_nota_obligatoria from tenants where id = $1",
+    const ajustes = await tx.query<{
+      precio_libre_nota_obligatoria: boolean;
+      cajero_descuenta: boolean;
+      descuento_maximo_cajero: string | null;
+      motivo_descuento_obligatorio: boolean;
+    }>(
+      "select precio_libre_nota_obligatoria, cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio from tenants where id = $1",
       [actor.tenantId],
     );
+    const a = ajustes.rows[0];
     const { medios } = await leerAjustesCaja(tx, actor.tenantId);
     return {
       cajas: cajas.rows,
       catalogo: catalogo.rows,
-      ajustes: { notaPrecioLibreObligatoria: ajustes.rows[0].precio_libre_nota_obligatoria, medios },
+      ajustes: {
+        notaPrecioLibreObligatoria: a.precio_libre_nota_obligatoria,
+        medios,
+        cajeroDescuenta: a.cajero_descuenta,
+        descuentoMaximoCajero: a.descuento_maximo_cajero,
+        motivoDescuentoObligatorio: a.motivo_descuento_obligatorio,
+      },
     };
   });
 }

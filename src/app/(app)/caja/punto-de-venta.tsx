@@ -13,6 +13,9 @@ import {
   restarCantidades,
   restarDinero,
   sumarCantidades,
+  sumarDinero,
+  superaPorcentaje,
+  textoPorcentaje,
   type EntradaPago,
   type MedioPago,
 } from "@/lib/calculo-venta";
@@ -289,6 +292,10 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
 
   // Datos guardados antes de configurar los medios: se ofrecen todos.
   const mediosActivos = datos?.ajustes?.medios ?? [...MEDIOS_PAGO];
+  // El dueño y el administrador descuentan sin tope; el cajero, si el negocio lo permite.
+  const conDescuento = puedeDescontar || Boolean(datos?.ajustes?.cajeroDescuenta);
+  const topeDescuento = puedeDescontar ? null : (datos?.ajustes?.descuentoMaximoCajero ?? null);
+  const motivoObligatorio = datos?.ajustes?.motivoDescuentoObligatorio ?? true;
   const saldoCambio = cambio ? calcularSaldo(cambio.lineas, devolverCant) : null;
   const problemaCambio = saldoCambio && "problema" in saldoCambio ? saldoCambio.problema : null;
   const saldo = saldoCambio && "saldo" in saldoCambio ? saldoCambio.saldo : cambio ? "0.00" : undefined;
@@ -320,6 +327,15 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     };
   }
 
+  function revisarDescuento(resultado: NonNullable<typeof calculo.resultado>) {
+    if (!esPositivo(resultado.descuento)) return null;
+    if (topeDescuento && superaPorcentaje(resultado.descuento, sumarDinero(resultado.lineas.map((l) => l.bruto)), topeDescuento)) {
+      return `El descuento supera el ${textoPorcentaje(topeDescuento)}% que puede dar el cajero.`;
+    }
+    if (motivoObligatorio && motivoDescuento.trim().length === 0) return "Escribe el motivo del descuento.";
+    return null;
+  }
+
   /** El cambio no pasa por la cola sin conexión: la devolución y la venta nueva se confirman juntas en el servidor. */
   async function registrarCambio() {
     setError(null);
@@ -333,7 +349,8 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     if (!cambio.devuelveDinero && cantidadMayor(saldoCambio.saldo, resultado.total)) {
       return setError("Lo nuevo debe valer al menos lo devuelto: este negocio no devuelve dinero en los cambios.");
     }
-    if (esPositivo(resultado.descuento) && motivoDescuento.trim().length === 0) return setError("Escribe el motivo del descuento.");
+    const problemaDescuento = revisarDescuento(resultado);
+    if (problemaDescuento) return setError(problemaDescuento);
     if (!navigator.onLine) return setError("El cambio necesita internet. Conéctate e inténtalo de nuevo.");
 
     setCobrando(true);
@@ -388,7 +405,8 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     if (entradas.length === 0) return setError("Agrega al menos un producto.");
     if (esPositivo(resultado.faltante)) return setError(`Falta ${formatearDinero(resultado.faltante)} para cubrir el total.`);
     if (!resultado.cambioValido) return setError("El cambio solo se puede dar en efectivo.");
-    if (esPositivo(resultado.descuento) && motivoDescuento.trim().length === 0) return setError("Escribe el motivo del descuento.");
+    const problemaDescuento = revisarDescuento(resultado);
+    if (problemaDescuento) return setError(problemaDescuento);
 
     setCobrando(true);
     try {
@@ -492,7 +510,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
         clave: crypto.randomUUID(),
         producto: producto!,
         cantidad: valorEditable(linea.cantidad).replace(".", ","),
-        descuento: puedeDescontar && esPositivo(linea.descuento) ? valorEditable(linea.descuento) : "",
+        descuento: conDescuento && esPositivo(linea.descuento) ? valorEditable(linea.descuento) : "",
         precio: producto!.precio_libre ? valorEditable(linea.precio) : "",
         nota: linea.nota ?? "",
       })),
@@ -727,7 +745,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                           className="campo"
                         />
                       </label>
-                      {puedeDescontar && (
+                      {conDescuento && (
                         <label className="w-28 font-medium">
                           Descuento
                           <CampoDinero

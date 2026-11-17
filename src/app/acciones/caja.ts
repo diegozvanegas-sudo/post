@@ -57,6 +57,9 @@ export async function configurarVentasAccion(_previo: EstadoFormulario, formular
     cambioDevuelveDinero: marcada("cambioDevuelveDinero"),
     mediosPago: formulario.getAll("mediosPago").map(String),
     cierreACiegas: marcada("cierreACiegas"),
+    cajeroDescuenta: marcada("cajeroDescuenta"),
+    descuentoMaximoCajero: String(formulario.get("descuentoMaximoCajero") ?? ""),
+    motivoDescuentoObligatorio: marcada("motivoDescuentoObligatorio"),
   };
   return ejecutar(() => guardarConfiguracionVentas(contexto, entrada), "Configuración guardada.", formulario);
 }

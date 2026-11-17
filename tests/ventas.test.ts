@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { calcularDevolucionLinea, calcularLinea, calcularVenta, mismoDinero, sumarCantidades, sumarDinero } from "@/lib/calculo-venta";
+import { calcularDevolucionLinea, calcularLinea, calcularVenta, mismoDinero, sumarCantidades, sumarDinero, superaPorcentaje, textoPorcentaje } from "@/lib/calculo-venta";
 import { normalizarCantidad } from "@/lib/decimal";
 import { cerrarPool, conTenant } from "@/server/db/pool";
 import {
@@ -940,6 +940,54 @@ describe("medios de pago y cierre configurables", () => {
     expect(await esperadoDelTurno(e.cajero, e.turnoId)).toBeNull();
     const otro = await escenario();
     expect(await esperadoDelTurno(otro.cajero, e.turnoId)).toBeNull();
+  });
+});
+
+describe("descuentos configurables", () => {
+  // 2 Galletas de 1190: 2380 antes de descuentos.
+  const conDescuento = (e: Awaited<ReturnType<typeof escenario>>, descuento: string, cambios: Record<string, unknown> = {}) =>
+    e.venta({ lineas: [{ varianteId: e.varianteId, cantidad: "2", precio: "1190", descuento, tasa: "19" }], motivoDescuento: "Cliente frecuente", ...cambios });
+
+  it("el cajero descuenta si el negocio lo permite, hasta su porcentaje exacto", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDescuenta: true, descuentoMaximoCajero: "10" });
+    expect((await registrarVenta(e.cajero, conDescuento(e, "238"))).estado).toBe("aplicada");
+    await expect(registrarVenta(e.cajero, conDescuento(e, "238.01"))).rejects.toThrow(/supera el 10% que puede dar el cajero/);
+    const sinConexion = await registrarVenta(e.cajero, conDescuento(e, "500", { origen: "sin_conexion" }));
+    expect(sinConexion.revision[0]).toMatch(/supera el 10%/);
+  });
+
+  it("el tope no aplica al dueño, y sin tope el cajero descuenta lo que quiera", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDescuenta: true, descuentoMaximoCajero: "5" });
+    expect((await registrarVenta(e.dueno, conDescuento(e, "1000"))).estado).toBe("aplicada");
+    await guardarConfiguracionVentas(e.dueno, { descuentoMaximoCajero: "" });
+    expect((await obtenerConfiguracionVentas(e.dueno)).descuento_maximo_cajero).toBeNull();
+    expect((await registrarVenta(e.cajero, conDescuento(e, "1000"))).estado).toBe("aplicada");
+  });
+
+  it("el motivo puede dejar de ser obligatorio", async () => {
+    const e = await escenario();
+    await expect(registrarVenta(e.dueno, conDescuento(e, "100", { motivoDescuento: "" }))).rejects.toThrow(/motivo/);
+    await guardarConfiguracionVentas(e.dueno, { motivoDescuentoObligatorio: false });
+    expect((await registrarVenta(e.dueno, conDescuento(e, "100", { motivoDescuento: "" }))).estado).toBe("aplicada");
+  });
+
+  it("los datos de la caja traen las reglas de descuento, y el porcentaje se valida", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { cajeroDescuenta: true, descuentoMaximoCajero: "12,5" });
+    expect((await obtenerDatosCaja(e.cajero)).ajustes).toMatchObject({ cajeroDescuenta: true, descuentoMaximoCajero: "12.50", motivoDescuentoObligatorio: true });
+    for (const malo of ["0", "101", "abc", "10.123"]) {
+      await expect(guardarConfiguracionVentas(e.dueno, { descuentoMaximoCajero: malo })).rejects.toThrow(/porcentaje/);
+    }
+  });
+
+  it("el porcentaje se compara sin redondeos", () => {
+    expect(superaPorcentaje("238.00", "2380.00", "10.00")).toBe(false);
+    expect(superaPorcentaje("238.01", "2380.00", "10.00")).toBe(true);
+    expect(superaPorcentaje("0.01", "0.03", "33.33")).toBe(true);
+    expect(textoPorcentaje("12.50")).toBe("12,5");
+    expect(textoPorcentaje("100.00")).toBe("100");
   });
 });
 

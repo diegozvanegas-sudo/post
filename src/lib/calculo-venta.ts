@@ -45,6 +45,16 @@ export function sumarDinero(valores: string[]) {
   return texto(valores.reduce((suma, v) => suma + dinero(v), CERO));
 }
 
+/** Si `parte` es más del `porcentaje` de `total`, comparado en enteros exactos. */
+export function superaPorcentaje(parte: string, total: string, porcentaje: string) {
+  return dinero(parte) * BigInt(10000) > dinero(total) * aEntero(porcentaje, 2);
+}
+
+/** "10.00" se lee "10" y "12.50", "12,5". */
+export function textoPorcentaje(porcentaje: string) {
+  return porcentaje.replace(/\.?0+$/, "").replace(".", ",");
+}
+
 export function restarDinero(a: string, b: string) {
   return texto(dinero(a) - dinero(b));
 }

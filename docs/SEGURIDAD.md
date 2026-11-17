@@ -46,6 +46,7 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Los datos que la caja guarda en el dispositivo no incluyen costos.
 - Un cajero solo devuelve si el negocio lo activó, dentro del plazo y el valor máximo configurados. Las pruebas cubren el reintento, el plazo, el tope, el aislamiento y que no pueda anular.
 - El medio interno `cambio` solo lo usa el servidor dentro de un cambio. Una venta normal no lo acepta, y el saldo solo sale como dinero si supera lo nuevo.
+- Un cajero solo descuenta si el negocio lo activó, y hasta su porcentaje. En línea, superarlo se rechaza.
 - El resumen del día exige `reportes:ver_dia`, que solo tienen dueño y administrador. La fecha se valida antes de consultar y viaja como parámetro.
 
 **Riesgos conocidos**

@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-11-16 — Descuentos configurables
+
+**Añadido**
+
+- En **Configurar ventas**: permitir que el cajero descuente, con un porcentaje máximo, y decidir si el motivo es obligatorio. Migración `0011_descuentos.sql`: ejecuta `npm run db:migrar`.
+
 ## 2026-11-16 — Medios de pago y cierre configurables
 
 **Añadido**

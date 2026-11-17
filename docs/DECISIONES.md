@@ -197,3 +197,9 @@
 - **Motivo:** no todas las tiendas tienen datáfono o reciben transferencias, y pedir contar un medio que no usan confunde.
 - **Alternativas evaluadas:** dejar los cuatro medios fijos y aceptar 0 en los que no se usan.
 - **Consecuencias:** el efectivo no se puede apagar. El cierre cuenta también **Otro**, que antes no se cuadraba. Apagar un medio no cambia las ventas pasadas. El cierre a ciegas sigue siendo lo recomendado y viene activado.
+
+## 2026-11-16 — El cajero puede descontar si el dueño lo activa
+
+- **Motivo:** en mostrador es común redondear o dar un descuento al cliente frecuente, y esperar al dueño detiene la venta.
+- **Alternativas evaluadas:** un tope en pesos, que no escala con el valor de la venta.
+- **Consecuencias:** viene apagado. El tope es un porcentaje del valor antes de descuentos. Sin conexión, un descuento mayor se acepta y queda por revisar, porque ya se cobró. El motivo puede dejar de ser obligatorio.

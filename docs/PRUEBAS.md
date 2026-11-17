@@ -39,7 +39,7 @@ npm run test:casos
 | [tests/negocio.test.ts](../tests/negocio.test.ts) | Creación de negocios, marca, contraste, intentos de inyección, permisos, usuarios y auditoría |
 | [tests/catalogo.test.ts](../tests/catalogo.test.ts) | Decimales exactos, CSV, productos, variantes, permisos y costos, movimientos, salidas simultáneas, reintentos e importación todo o nada |
 | [tests/plataforma.test.ts](../tests/plataforma.test.ts) | Separación entre roles y sesiones, creación todo o nada, desactivación inmediata, contraseña temporal y cambio de contraseña |
-| [tests/ventas.test.ts](../tests/ventas.test.ts) | Cálculo exacto, reintentos y envíos simultáneos, último producto, en línea contra sin conexión, consecutivos, anulación y devolución por partes, cierre de caja por medio de pago, resumen del día y ganancia, precio libre y Varios, devoluciones del cajero con plazo y tope, cambios de producto todo o nada, medios de pago y cierre configurables, permisos, aislamiento e inmutabilidad en la base |
+| [tests/ventas.test.ts](../tests/ventas.test.ts) | Cálculo exacto, reintentos y envíos simultáneos, último producto, en línea contra sin conexión, consecutivos, anulación y devolución por partes, cierre de caja por medio de pago, resumen del día y ganancia, precio libre y Varios, devoluciones del cajero con plazo y tope, cambios de producto todo o nada, medios de pago y cierre configurables, descuentos del cajero con tope exacto, permisos, aislamiento e inmutabilidad en la base |
 
 ## Recorrido de la caja
 
