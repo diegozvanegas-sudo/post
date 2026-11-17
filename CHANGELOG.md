@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-11-16 — Encabezados de seguridad
+
+**Añadido**
+
+- Política de contenido, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` y, en producción, `Strict-Transport-Security`. Next.js ya no envía `X-Powered-By`.
+
 ## 2026-11-16 — Cambio de la contraseña inicial
 
 **Añadido**

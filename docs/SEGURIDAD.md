@@ -77,13 +77,17 @@ El costo solo se entrega a quienes tienen el permiso `costos:ver`. Se retira en 
 
 Las entradas pasan por Zod en el servidor y el SQL siempre es parametrizado. La marca no admite CSS libre, y el logo debe ser `https`.
 
+## Encabezados
+
+Todas las respuestas llevan una política de contenido (`Content-Security-Policy`) que solo permite recursos del propio sitio, imágenes por https para el logo, y prohíbe que la app se muestre dentro de otro sitio. También `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` y `Permissions-Policy`, y en producción `Strict-Transport-Security`. Next.js ya no anuncia su nombre. Los scripts y estilos en línea siguen permitidos: Next.js los necesita para arrancar y la marca usa atributos `style`. El recorrido de la caja comprueba los encabezados y que el navegador no reporte bloqueos.
+
 ## Pendiente antes de producción
 
 - Revisar los avisos de `npm audit` en dependencias de desarrollo. `npm audit --omit=dev` reporta 0 vulnerabilidades en lo que se despliega (2026-11-01).
 - Añadir doble factor a los administradores de plataforma.
 - Confirmar que la comprobación de origen de `/api/caja` funciona detrás del proxy de producción, porque compara con la cabecera `host`.
 - No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
-- Añadir encabezados de seguridad (CSP y otros).
+- Reemplazar `'unsafe-inline'` en los scripts de la política de contenido por un nonce por petición. Requiere un middleware y que las páginas se rendericen siempre en el servidor.
 - Limitar intentos por dirección IP. Hoy el límite es por cuenta, así que se puede bloquear a alguien a propósito conociendo su correo.
 - Definir respaldos y su restauración, y una política de retención de datos personales conforme a la ley colombiana.
 - Borrar periódicamente sesiones vencidas. Hoy solo se limpian cuando ese usuario vuelve a entrar.

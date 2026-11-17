@@ -215,3 +215,9 @@
 - **Motivo:** quien crea la cuenta conoce la contraseña inicial. Hasta ahora solo se obligaba al dueño de un negocio nuevo y a quien se le restablecía.
 - **Alternativas evaluadas:** enviar una invitación por correo, que requiere un servicio de correo que aún no existe.
 - **Consecuencias:** viene activado. Solo el dueño puede desactivarlo, por ejemplo en una tienda donde él mismo usa la cuenta del cajero. No cambia las cuentas que ya existen.
+
+## 2026-11-16 — Política de contenido con scripts en línea permitidos
+
+- **Motivo:** cerrar lo más común, como mostrar la app dentro de otro sitio o cargar recursos de terceros, sin romper el arranque de Next.js ni la marca de cada negocio.
+- **Alternativas evaluadas:** un nonce por petición, que es más estricto pero obliga a renderizar todo en el servidor y complica la copia sin conexión de `/caja`.
+- **Consecuencias:** la política ya protege contra marcos y orígenes ajenos. Un nonce queda pendiente antes de producción.

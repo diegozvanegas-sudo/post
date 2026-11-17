@@ -331,6 +331,11 @@ ok(new URL(u.url()).pathname === "/ingresar", "y eso cierra la sesión del dueñ
 
 const anon = await (await b.newContext()).request.get(`${BASE}/api/caja/datos`);
 ok(anon.status() === 401, "la ruta de datos exige sesión");
+const cabeceras = (await (await b.newContext()).request.get(`${BASE}/ingresar/caja-e2e`)).headers();
+ok(
+  /frame-ancestors 'none'/.test(cabeceras["content-security-policy"] ?? "") && cabeceras["x-content-type-options"] === "nosniff" && !cabeceras["x-powered-by"],
+  "las páginas envían los encabezados de seguridad",
+);
 ok(consola.length === 0, `sin errores en la consola${consola.length ? ": " + consola.join(" | ") : ""}`);
 } catch (error) {
   fallos++;
