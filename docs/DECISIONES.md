@@ -173,3 +173,9 @@
 - **Motivo:** el dueño quiere saber cuánto ganó en el día, y cada línea vendida ya guarda el costo del momento.
 - **Alternativas evaluadas:** restar el costo del total con IVA, que mezcla el impuesto con la ganancia.
 - **Consecuencias:** se supone que el costo del catálogo se escribe sin IVA. Las líneas sin costo se excluyen y se avisan. Es provisional hasta revisarlo con un contador, junto con el redondeo del IVA.
+
+## 2026-11-16 — Varios es un producto con precio libre
+
+- **Motivo:** el cajero no podía vender lo que no estaba creado, y crear productos durante la venta detiene la fila.
+- **Alternativas evaluadas:** una línea suelta sin producto, que rompe el vínculo con el catálogo y con los impuestos.
+- **Consecuencias:** "precio libre" es una propiedad de cualquier producto, y Varios viene creado. Funciona sin internet. El negocio decide si la descripción es obligatoria y desde qué valor se revisa. Sin costo, no cuenta en la ganancia.

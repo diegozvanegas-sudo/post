@@ -43,5 +43,12 @@ export async function marcarRevisadaAccion(ventaId: string): Promise<EstadoFormu
 
 export async function configurarVentasAccion(_previo: EstadoFormulario, formulario: FormData) {
   const contexto = await exigirContexto();
-  return ejecutar(() => guardarConfiguracionVentas(contexto, formulario.get("venderSinExistencias") === "on"), "Configuración guardada.");
+  // Una casilla sin marcar no viaja en el formulario: se envía cada ajuste explícito.
+  const marcada = (campo: string) => formulario.get(campo) === "on";
+  const entrada = {
+    venderSinExistencias: marcada("venderSinExistencias"),
+    notaPrecioLibreObligatoria: marcada("notaPrecioLibreObligatoria"),
+    topePrecioLibre: String(formulario.get("topePrecioLibre") ?? ""),
+  };
+  return ejecutar(() => guardarConfiguracionVentas(contexto, entrada), "Configuración guardada.", formulario);
 }

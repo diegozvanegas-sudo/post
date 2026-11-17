@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { TablaConteos } from "@/app/(app)/caja/turno/tabla-conteos";
 import { NOMBRE_MEDIO, type MedioPago } from "@/lib/calculo-venta";
-import { formatearDinero } from "@/lib/decimal";
+import { esPositivo, formatearDinero } from "@/lib/decimal";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
@@ -42,6 +42,12 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
           <section aria-labelledby="titulo-totales" className="space-y-3">
             <h2 id="titulo-totales" className="text-lg font-semibold">Ventas</h2>
             <TablaVentas filas={r.cajas.length > 1 ? [...r.cajas, r.total] : [r.total]} />
+            {esPositivo(r.precioLibre) && (
+              <p>
+                De lo neto, {formatearDinero(r.precioLibre)} se vendió con precio libre, como Varios.{" "}
+                <Link href="/ventas" className="underline">Revisa esas ventas</Link> si no lo esperabas.
+              </p>
+            )}
           </section>
 
           <section aria-labelledby="titulo-medios" className="space-y-3">

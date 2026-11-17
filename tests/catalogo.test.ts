@@ -335,6 +335,9 @@ describe("inventario", () => {
   });
 });
 
+// Todo negocio nace con el producto Varios: las importaciones se cuentan sin él.
+const sinVarios = <T extends { producto: string }>(filas: T[]) => filas.filter((f) => f.producto !== "Varios");
+
 describe("importación", () => {
   const ENCABEZADO = "producto;categoria;impuesto;unidad;variante;sku;codigo_barras;precio;costo;stock_minimo;existencia_inicial";
   const VALIDO = [
@@ -349,10 +352,10 @@ describe("importación", () => {
     const e = await escenario();
     const revision = await importarCatalogo(e.dueno, VALIDO, true);
     expect(revision).toMatchObject({ aplicado: false, errores: [], productos: 3, variantes: 4, conExistencia: 3 });
-    expect((await listarCatalogo(e.dueno)).filas).toHaveLength(0);
+    expect(sinVarios((await listarCatalogo(e.dueno)).filas)).toHaveLength(0);
 
     expect(await importarCatalogo(e.dueno, VALIDO, false)).toMatchObject({ aplicado: true, errores: [] });
-    const { filas } = await listarCatalogo(e.dueno);
+    const filas = sinVarios((await listarCatalogo(e.dueno)).filas);
     expect(filas).toHaveLength(4);
     const arroz = filas.find((f) => f.producto === "Arroz");
     expect(arroz).toMatchObject({ precio: "4200.50", existencia: "12.500", unidad: "kg", categoria: "Bebidas" });
@@ -373,7 +376,7 @@ describe("importación", () => {
     const resultado = await importarCatalogo(e.dueno, contenido, false);
     expect(resultado.aplicado).toBe(false);
     expect(resultado.errores.map((x) => x.linea)).toEqual([3, 4, 5, 6, 7]);
-    expect((await listarCatalogo(e.dueno)).filas).toHaveLength(0);
+    expect(sinVarios((await listarCatalogo(e.dueno)).filas)).toHaveLength(0);
     expect((await listarMovimientos(e.dueno)).filas).toHaveLength(0);
   });
 
@@ -383,7 +386,7 @@ describe("importación", () => {
     const segunda = await importarCatalogo(e.dueno, VALIDO, false);
     expect(segunda.aplicado).toBe(false);
     expect(segunda.errores.length).toBeGreaterThan(0);
-    expect((await listarCatalogo(e.dueno)).filas).toHaveLength(4);
+    expect(sinVarios((await listarCatalogo(e.dueno)).filas)).toHaveLength(4);
   });
 
   it("detecta encabezados incorrectos, archivos vacíos y datos contradictorios", async () => {

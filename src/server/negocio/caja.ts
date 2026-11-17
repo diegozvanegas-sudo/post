@@ -35,10 +35,11 @@ export async function obtenerDatosCaja(actor: Actor) {
       tasa: string;
       unidad: string;
       controla_inventario: boolean;
+      precio_libre: boolean;
       existencia: string;
     }>(
       `select v.id as variante_id, p.nombre as producto, v.nombre as variante, v.sku, v.codigo_barras,
-              v.precio, i.tasa, p.unidad, p.controla_inventario,
+              v.precio, i.tasa, p.unidad, p.controla_inventario, p.precio_libre,
               coalesce((select sum(e.cantidad) from existencias e where e.variante_id = v.id), 0) as existencia
        from variantes v
        join productos p on p.id = v.producto_id
@@ -46,7 +47,15 @@ export async function obtenerDatosCaja(actor: Actor) {
        where v.activo and p.activo
        order by p.nombre, v.nombre`,
     );
-    return { cajas: cajas.rows, catalogo: catalogo.rows };
+    const ajustes = await tx.query<{ precio_libre_nota_obligatoria: boolean }>(
+      "select precio_libre_nota_obligatoria from tenants where id = $1",
+      [actor.tenantId],
+    );
+    return {
+      cajas: cajas.rows,
+      catalogo: catalogo.rows,
+      ajustes: { notaPrecioLibreObligatoria: ajustes.rows[0].precio_libre_nota_obligatoria },
+    };
   });
 }
 

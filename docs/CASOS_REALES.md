@@ -73,7 +73,7 @@ La última columna es el efectivo que debería haber en la caja después de cada
 2. **Ventas del día y ganancia:** resuelto el 2026-11-16 con **Resumen del día**. Los reportes de varios días siguen en la etapa 4.
 3. **Devoluciones con el dueño ausente:** el cajero no puede devolver. Es más seguro, pero en una tienda con un solo empleado detiene un cambio de producto.
 4. **Cambios de producto:** son dos pasos, devolución y venta nueva, y la diferencia se calcula a mano.
-5. **Producto que no está creado:** el cajero no puede venderlo. Falta una forma de registrar un producto "varios". Un producto nuevo aparece en la caja solo al recargar o al empezar otra venta.
+5. **Producto que no está creado:** resuelto el 2026-11-16 con **Varios** y el precio libre. Un producto nuevo aparece en la caja solo al recargar o al empezar otra venta.
 6. **Garantías:** no se guarda a quién se le vendió ni la fecha de vencimiento de la garantía. El cliente debe traer el recibo.
 7. **Medios de pago:** Nequi y Daviplata entran como "Transferencia", sin separarlos.
 8. **Productos sin código de barras:** con muchos modelos parecidos, buscar por nombre es más lento. No se probó con un cajero real.

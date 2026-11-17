@@ -1,5 +1,14 @@
 # Cambios
 
+## 2026-11-16 — Varios y precio libre
+
+**Añadido**
+
+- Producto **Varios** en cada negocio: el cajero escribe el precio y qué vendió, también sin internet. Migración `0007_precio_libre.sql`: ejecuta `npm run db:migrar`.
+- Casilla **Precio libre en la caja** en cualquier producto.
+- En **Configurar ventas**: exigir la descripción y revisar las ventas de precio libre por encima de un valor.
+- El resumen del día muestra lo vendido con precio libre.
+
 ## 2026-11-16 — Cierre por medio de pago y resumen del día
 
 **Añadido**

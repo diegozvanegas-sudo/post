@@ -1,21 +1,51 @@
 "use client";
 
 import { useActionState } from "react";
+import { CampoDinero } from "@/app/(app)/campo-dinero";
 import { Aviso } from "@/app/(app)/configuracion/aviso";
 import { configurarVentasAccion } from "@/app/acciones/caja";
+import type { ConfiguracionVentas } from "@/server/negocio/ventas";
 
-export function FormularioVentas({ venderSinExistencias }: { venderSinExistencias: boolean }) {
+export function FormularioVentas({ configuracion }: { configuracion: ConfiguracionVentas }) {
   const [estado, accion, enviando] = useActionState(configurarVentasAccion, {});
+  const v = estado.error ? estado.valores : undefined;
+  const marcada = (campo: string, guardada: boolean) => (v ? v[campo] === "on" : guardada);
   return (
-    <form action={accion} className="max-w-lg space-y-4">
-      <label className="flex min-h-11 items-center gap-2 font-medium">
-        <input name="venderSinExistencias" type="checkbox" defaultChecked={venderSinExistencias} className="size-5" />
-        Permitir vender sin existencias
-      </label>
-      <p className="text-suave">
-        Si lo permites, la venta se registra y queda marcada para revisión. Si no, la caja la rechaza cuando hay conexión.
-        Una venta hecha sin conexión siempre se acepta, porque ya se cobró.
-      </p>
+    <form key={JSON.stringify(v ?? configuracion)} action={accion} className="max-w-2xl space-y-8">
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Existencias</legend>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input name="venderSinExistencias" type="checkbox" defaultChecked={marcada("venderSinExistencias", configuracion.vender_sin_existencias)} className="size-5" />
+          Permitir vender sin existencias
+        </label>
+        <p className="text-suave">
+          Si lo permites, la venta se registra y queda marcada para revisión. Si no, la caja la rechaza cuando hay conexión.
+          Una venta hecha sin conexión siempre se acepta, porque ya se cobró.
+        </p>
+      </fieldset>
+
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Productos con precio libre, como Varios</legend>
+        <label className="flex min-h-11 items-center gap-2 font-medium">
+          <input
+            name="notaPrecioLibreObligatoria"
+            type="checkbox"
+            defaultChecked={marcada("notaPrecioLibreObligatoria", configuracion.precio_libre_nota_obligatoria)}
+            className="size-5"
+          />
+          Exigir que el cajero escriba qué vendió
+        </label>
+        <div>
+          <label className="block font-medium">
+            Revisar las ventas de precio libre por encima de
+            <CampoDinero name="topePrecioLibre" defaultValue={v ? v.topePrecioLibre : (configuracion.precio_libre_tope ?? "")} aria-describedby="ayuda-tope" />
+          </label>
+          <p id="ayuda-tope" className="text-suave">
+            La venta se registra igual y queda por revisar. Déjalo vacío para no revisarlas.
+          </p>
+        </div>
+      </fieldset>
+
       <Aviso estado={estado} />
       <button className="boton" disabled={enviando}>{enviando ? "Guardando…" : "Guardar"}</button>
     </form>

@@ -24,6 +24,7 @@ export type DatosProducto = {
   impuesto_id: string;
   unidad: string;
   controla_inventario: boolean;
+  precio_libre: boolean;
 };
 export type DatosVarianteForm = {
   nombre: string;
@@ -52,7 +53,7 @@ function CamposProducto({
 }: {
   categorias: Opcion[];
   impuestos: Opcion[];
-  valores: { nombre?: string; categoriaId?: string; impuestoId?: string; unidad?: string; controla: boolean };
+  valores: { nombre?: string; categoriaId?: string; impuestoId?: string; unidad?: string; controla: boolean; precioLibre: boolean };
 }) {
   return (
     <>
@@ -85,6 +86,15 @@ function CamposProducto({
         <input name="controlaInventario" type="checkbox" defaultChecked={valores.controla} className="size-5" />
         Controlar inventario
       </label>
+      <div>
+        <label className="flex items-center gap-2 font-medium">
+          <input name="precioLibre" type="checkbox" defaultChecked={valores.precioLibre} aria-describedby="ayuda-precio-libre" className="size-5" />
+          Precio libre en la caja
+        </label>
+        <p id="ayuda-precio-libre" className="text-suave">
+          El cajero escribe el precio y qué vendió, como en Varios. El precio del catálogo no se usa.
+        </p>
+      </div>
     </>
   );
 }
@@ -146,6 +156,7 @@ export function FormularioProductoNuevo({ categorias, impuestos }: { categorias:
           impuestoId: v?.impuestoId,
           unidad: v?.unidad,
           controla: v ? v.controlaInventario === "on" : true,
+          precioLibre: v ? v.precioLibre === "on" : false,
         }}
       />
       <CamposVariante
@@ -189,6 +200,7 @@ export function FormularioProducto({
           impuestoId: v?.impuestoId ?? producto.impuesto_id,
           unidad: v?.unidad ?? producto.unidad,
           controla: v ? v.controlaInventario === "on" : producto.controla_inventario,
+          precioLibre: v ? v.precioLibre === "on" : producto.precio_libre,
         }}
       />
       <Aviso estado={estado} />

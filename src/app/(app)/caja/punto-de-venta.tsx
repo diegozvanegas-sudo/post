@@ -16,7 +16,8 @@ type Props = {
   marca: { negocio: string; encabezado: string; pie: string };
 };
 
-type Linea = { producto: ProductoCaja; cantidad: string; descuento: string };
+/** `precio` y `nota` solo se usan en productos con precio libre, que el cajero escribe al vender. */
+type Linea = { clave: string; producto: ProductoCaja; cantidad: string; descuento: string; precio: string; nota: string };
 type Envio = { resultado: "aplicada"; serie: string; numero: string } | { resultado: "rechazada"; mensaje: string } | { resultado: "sesion" } | { resultado: "red" };
 
 const MINIMO_RANGO = 50;
@@ -55,14 +56,24 @@ async function enviarVenta(venta: VentaEnCola["venta"], usuarioId: string): Prom
 }
 
 /** Todo el cálculo sale de la misma función que usa el servidor. */
-function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[]) {
+function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[], notaObligatoria: boolean) {
   const entradas = [];
   for (const l of lineas) {
+    const nombre = nombreDe(l.producto);
     const cantidad = normalizarCantidad(l.cantidad);
     const descuento = normalizarDecimal(l.descuento || "0", 2);
-    if (!cantidad || !esPositivo(cantidad)) return { problema: `Revisa la cantidad de ${nombreDe(l.producto)}.` };
-    if (descuento === null) return { problema: `Revisa el descuento de ${nombreDe(l.producto)}.` };
-    entradas.push({ varianteId: l.producto.variante_id, cantidad, descuento, precio: l.producto.precio, tasa: l.producto.tasa });
+    if (!cantidad || !esPositivo(cantidad)) return { problema: `Revisa la cantidad de ${nombre}.` };
+    if (descuento === null) return { problema: `Revisa el descuento de ${nombre}.` };
+    let precio = l.producto.precio;
+    let nota = "";
+    if (l.producto.precio_libre) {
+      const escrito = normalizarDecimal(l.precio, 2);
+      if (!escrito || !esPositivo(escrito)) return { problema: `Escribe el precio de ${nombre}.` };
+      nota = l.nota.trim();
+      if (!nota && notaObligatoria) return { problema: `Escribe qué se vendió en ${nombre}.` };
+      precio = escrito;
+    }
+    entradas.push({ varianteId: l.producto.variante_id, cantidad, descuento, precio, tasa: l.producto.tasa, nota });
   }
   const llenos: { medio: MedioPago; valor: string }[] = [];
   for (const p of pagos) {
@@ -221,8 +232,9 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
 
   function agregar(producto: ProductoCaja) {
     setLineas((actuales) => {
-      const existente = actuales.find((l) => l.producto.variante_id === producto.variante_id);
-      if (!existente) return [...actuales, { producto, cantidad: "1", descuento: "" }];
+      // Cada "Varios" es una línea aparte, porque cada uno tiene su precio y su descripción.
+      const existente = producto.precio_libre ? undefined : actuales.find((l) => l.producto.variante_id === producto.variante_id);
+      if (!existente) return [...actuales, { clave: crypto.randomUUID(), producto, cantidad: "1", descuento: "", precio: "", nota: "" }];
       const cantidad = normalizarCantidad(existente.cantidad);
       if (!cantidad) return actuales;
       return actuales.map((l) => (l === existente ? { ...l, cantidad: valorEditable(sumarCantidades([cantidad, "1"])) } : l));
@@ -242,11 +254,11 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     else if (texto && resultados.length === 0) setError(`No encontramos "${busqueda.trim()}".`);
   }
 
-  function cambiarLinea(id: string, cambios: Partial<Linea>) {
-    setLineas((actuales) => actuales.map((l) => (l.producto.variante_id === id ? { ...l, ...cambios } : l)));
+  function cambiarLinea(clave: string, cambios: Partial<Linea>) {
+    setLineas((actuales) => actuales.map((l) => (l.clave === clave ? { ...l, ...cambios } : l)));
   }
 
-  const calculo = armarCobro(lineas, pagos);
+  const calculo = armarCobro(lineas, pagos, datos?.ajustes?.notaPrecioLibreObligatoria ?? true);
 
   async function cobrar() {
     setError(null);
@@ -284,9 +296,9 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
           vendidaEn,
           cajero,
           lineas: lineas.map((l, i) => ({
-            descripcion: nombreDe(l.producto),
+            descripcion: entradas[i].nota ? `${nombreDe(l.producto)}: ${entradas[i].nota}` : nombreDe(l.producto),
             cantidad: entradas[i].cantidad,
-            precio: l.producto.precio,
+            precio: entradas[i].precio,
             descuento: resultado.lineas[i].descuento,
             total: resultado.lineas[i].total,
           })),
@@ -356,9 +368,12 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
     }
     setLineas(
       productos.map(({ linea, producto }) => ({
+        clave: crypto.randomUUID(),
         producto: producto!,
         cantidad: valorEditable(linea.cantidad).replace(".", ","),
         descuento: puedeDescontar && esPositivo(linea.descuento) ? valorEditable(linea.descuento) : "",
+        precio: producto!.precio_libre ? valorEditable(linea.precio) : "",
+        nota: linea.nota ?? "",
       })),
     );
     setPagos(fila.venta.pagos.length ? fila.venta.pagos.map((p) => ({ medio: p.medio, valor: valorEditable(p.valor) })) : [{ medio: "efectivo", valor: "" }]);
@@ -493,7 +508,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                         {nombreDe(p)}
                         {p.controla_inventario && <span className="block text-suave">{textoExistencia(p)}</span>}
                       </span>
-                      <span className="tabular-nums">{formatearDinero(p.precio)}</span>
+                      <span className="tabular-nums">{p.precio_libre ? "Precio libre" : formatearDinero(p.precio)}</span>
                     </button>
                   </li>
                 ))}
@@ -506,20 +521,39 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                 {lineas.map((l) => {
                   const nombre = nombreDe(l.producto);
                   return (
-                    <li key={l.producto.variante_id} className="flex flex-wrap items-end gap-3 py-3">
+                    <li key={l.clave} className="flex flex-wrap items-end gap-3 py-3">
                       <div className="min-w-40 grow">
                         <p className="font-medium">{nombre}</p>
-                        <p className="text-suave tabular-nums">
-                          {formatearDinero(l.producto.precio)} / {l.producto.unidad}
-                          {l.producto.controla_inventario && ` · ${textoExistencia(l.producto)}`}
-                        </p>
+                        {l.producto.precio_libre ? (
+                          <label className="mt-1 block font-medium">
+                            Qué se vendió
+                            <input
+                              aria-label={`Qué se vendió en ${nombre}`}
+                              value={l.nota}
+                              maxLength={80}
+                              onChange={(e) => cambiarLinea(l.clave, { nota: e.target.value })}
+                              className="campo"
+                            />
+                          </label>
+                        ) : (
+                          <p className="text-suave tabular-nums">
+                            {formatearDinero(l.producto.precio)} / {l.producto.unidad}
+                            {l.producto.controla_inventario && ` · ${textoExistencia(l.producto)}`}
+                          </p>
+                        )}
                       </div>
+                      {l.producto.precio_libre && (
+                        <label className="w-32 font-medium">
+                          Precio
+                          <CampoDinero aria-label={`Precio de ${nombre}`} valor={l.precio} alCambiar={(precio) => cambiarLinea(l.clave, { precio })} />
+                        </label>
+                      )}
                       <label className="w-24 font-medium">
                         Cantidad
                         <input
                           aria-label={`Cantidad de ${nombre}`}
                           value={l.cantidad}
-                          onChange={(e) => cambiarLinea(l.producto.variante_id, { cantidad: e.target.value })}
+                          onChange={(e) => cambiarLinea(l.clave, { cantidad: e.target.value })}
                           inputMode="decimal"
                           className="campo"
                         />
@@ -530,7 +564,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
                           <CampoDinero
                             aria-label={`Descuento de ${nombre}`}
                             valor={l.descuento}
-                            alCambiar={(descuento) => cambiarLinea(l.producto.variante_id, { descuento })}
+                            alCambiar={(descuento) => cambiarLinea(l.clave, { descuento })}
                           />
                         </label>
                       )}

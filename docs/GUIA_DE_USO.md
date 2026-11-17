@@ -118,6 +118,7 @@ El dueño puede gestionar a todos los usuarios, menos su propia cuenta. El admin
 | Impuesto | Cada negocio empieza con IVA 19%, IVA 5% y Sin IVA. Confirma con tu contador cuál corresponde a cada producto |
 | Unidad | Unidad, kilogramo, gramo, litro, mililitro, metro, caja o paca |
 | Controlar inventario | Desmárcalo en lo que no lleva existencias, como un servicio |
+| Precio libre en la caja | El cajero escribe el precio y qué vendió. Lo usa el producto **Varios** |
 | Precio con impuesto | El valor que paga el cliente |
 | Costo | Opcional. Solo lo ven dueño y administrador |
 | Código de barras y SKU | Opcionales. No se pueden repetir en el mismo negocio |
@@ -187,6 +188,16 @@ Abrir la caja requiere conexión. Ábrela antes de empezar, aunque el internet s
 
 Los descuentos son solo para dueño y administrador, se escriben por producto como valor en pesos y piden un motivo.
 
+### Vender algo que no está creado: Varios
+
+Cada negocio empieza con el producto **Varios**, sin inventario y con IVA 19%.
+
+1. Busca `varios` y elígelo.
+2. Escribe **Qué se vendió**, como `Pila AA`, y el **Precio**.
+3. Cobra como siempre. El recibo dice `Varios: Pila AA`.
+
+Cada Varios es una línea aparte. Funciona sin internet. El dueño puede cambiar su impuesto, desactivarlo o marcar otros productos con **Precio libre en la caja**. Como no tiene costo, no cuenta en la ganancia, y el resumen del día muestra cuánto se vendió así.
+
 ### Vender sin internet
 
 La franja superior siempre muestra si hay conexión y cuántas ventas faltan por subir.
@@ -246,9 +257,15 @@ En **Ventas** puedes buscar por número de recibo, filtrar las que están por re
 
 La venta original nunca cambia. Se crea un documento nuevo con motivo, usuario y fecha. El dinero sale del turno abierto de la caja de esa venta, así que debe estar abierta.
 
-### Vender sin existencias
+### Configurar ventas
 
-En **Ventas → Configurar ventas** decides si se permite. Viene activado para que la caja no se detenga: la venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión.
+En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
+
+| Ajuste | Por defecto | Qué hace |
+|---|---|---|
+| Permitir vender sin existencias | Sí | La venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión |
+| Exigir que el cajero escriba qué vendió | Sí | En productos con precio libre, como Varios |
+| Revisar las ventas de precio libre por encima de | Vacío | La venta se registra y queda por revisar. Vacío no revisa ninguna |
 
 ### Lo provisional
 

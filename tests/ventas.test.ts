@@ -21,6 +21,7 @@ import {
   guardarConfiguracionVentas,
   listarVentas,
   marcarRevisada,
+  obtenerConfiguracionVentas,
   obtenerVenta,
   registrarVenta,
 } from "@/server/negocio/ventas";
@@ -196,7 +197,7 @@ describe("registrar una venta", () => {
 
   it("dos ventas simultáneas del último producto dejan la cuenta coherente", async () => {
     const e = await escenario("1");
-    await guardarConfiguracionVentas(e.dueno, false);
+    await guardarConfiguracionVentas(e.dueno, { venderSinExistencias: false });
     const linea = [{ varianteId: e.varianteId, cantidad: "1", precio: "1190", descuento: "0", tasa: "19" }];
     const resultados = await Promise.allSettled([
       registrarVenta(e.cajero, e.venta({ lineas: linea })),
@@ -208,9 +209,9 @@ describe("registrar una venta", () => {
 
   it("en línea respeta la configuración de vender sin existencias", async () => {
     const e = await escenario("1");
-    await guardarConfiguracionVentas(e.dueno, false);
+    await guardarConfiguracionVentas(e.dueno, { venderSinExistencias: false });
     await expect(registrarVenta(e.cajero, e.venta())).rejects.toThrow(/existencias/);
-    await guardarConfiguracionVentas(e.dueno, true);
+    await guardarConfiguracionVentas(e.dueno, { venderSinExistencias: true });
     const r = await registrarVenta(e.cajero, e.venta());
     expect(r.revision[0]).toMatch(/existencias/);
     expect(Number(await existencia(e))).toBe(-1);
@@ -218,7 +219,7 @@ describe("registrar una venta", () => {
 
   it("sin conexión acepta la venta ya cobrada y la marca para revisión", async () => {
     const e = await escenario("1");
-    await guardarConfiguracionVentas(e.dueno, false);
+    await guardarConfiguracionVentas(e.dueno, { venderSinExistencias: false });
     const entrada = e.venta({ origen: "sin_conexion" });
     const r = await registrarVenta(e.cajero, entrada);
     expect(r.estado).toBe("aplicada");
@@ -539,6 +540,104 @@ describe("cierre por medio de pago y resumen del día", () => {
         tx.query("insert into conteos_cierre (tenant_id, turno_id, medio, esperado, contado, diferencia) values ($1, $2, 'tarjeta', 0, 0, 0)", [a.tenantId, a.turnoId]),
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe("precio libre y Varios", () => {
+  async function conVarios() {
+    const e = await escenario();
+    const varios = (await obtenerDatosCaja(e.cajero)).catalogo.find((p) => p.precio_libre)!;
+    const lineaVarios = (precio: string, nota: string) => ({ varianteId: varios.variante_id, cantidad: "1", precio, descuento: "0", tasa: varios.tasa, nota });
+    return { ...e, varios, lineaVarios };
+  }
+
+  it("todo negocio nuevo tiene Varios, con IVA 19%, sin inventario y con precio libre", async () => {
+    const e = await conVarios();
+    expect(e.varios).toMatchObject({ producto: "Varios", controla_inventario: false, precio_libre: true, tasa: "19.00" });
+  });
+
+  it("vende con el precio y la descripción que escribe el cajero, sin tocar inventario", async () => {
+    const e = await conVarios();
+    const entrada = e.venta({ lineas: [e.lineaVarios("11900", "Pila AA")], pagos: [{ medio: "efectivo", valor: "11900" }] });
+    expect(await registrarVenta(e.cajero, entrada)).toMatchObject({ estado: "aplicada", revision: [] });
+    const v = (await obtenerVenta(e.dueno, entrada.id))!;
+    expect(v.lineas[0]).toMatchObject({ descripcion: "Varios: Pila AA", precio: "11900.00", total: "11900.00" });
+    expect(v).toMatchObject({ base: "10000.00", impuesto: "1900.00" });
+    const { rows } = await conTenant(e.tenantId, (tx) => tx.query("select 1 from movimientos_inventario where variante_id = $1", [e.varios.variante_id]));
+    expect(rows).toHaveLength(0);
+  });
+
+  it("dos Varios distintos en la misma venta quedan como líneas separadas", async () => {
+    const e = await conVarios();
+    const entrada = e.venta({ lineas: [e.lineaVarios("1000", "Pila AA"), e.lineaVarios("2000", "Pila AAA")], pagos: [{ medio: "efectivo", valor: "100000" }] });
+    await registrarVenta(e.cajero, entrada);
+    const v = (await obtenerVenta(e.dueno, entrada.id))!;
+    expect(v.lineas.map((l) => l.descripcion)).toEqual(["Varios: Pila AA", "Varios: Pila AAA"]);
+    expect(v.total).toBe("3000.00");
+  });
+
+  it("exige precio y, si el negocio lo pide, la descripción", async () => {
+    const e = await conVarios();
+    await expect(registrarVenta(e.cajero, e.venta({ lineas: [e.lineaVarios("5000", "")], pagos: [{ medio: "efectivo", valor: "100000" }] }))).rejects.toThrow(/qué se vendió/);
+    await expect(registrarVenta(e.cajero, e.venta({ lineas: [e.lineaVarios("0", "Pila")], pagos: [{ medio: "efectivo", valor: "100000" }] }))).rejects.toThrow(/precio de Varios/);
+    await guardarConfiguracionVentas(e.dueno, { notaPrecioLibreObligatoria: false });
+    const sinNota = e.venta({ lineas: [e.lineaVarios("5000", "")], pagos: [{ medio: "efectivo", valor: "100000" }] });
+    expect((await registrarVenta(e.cajero, sinNota)).estado).toBe("aplicada");
+    expect((await obtenerVenta(e.dueno, sinNota.id))!.lineas[0].descripcion).toBe("Varios");
+  });
+
+  it("sin conexión, una venta sin descripción se acepta y queda por revisar", async () => {
+    const e = await conVarios();
+    const r = await registrarVenta(e.cajero, e.venta({ origen: "sin_conexion", lineas: [e.lineaVarios("5000", "")], pagos: [{ medio: "efectivo", valor: "100000" }] }));
+    expect(r.estado).toBe("aplicada");
+    expect(r.revision[0]).toMatch(/qué se vendió/);
+  });
+
+  it("por encima del tope se vende igual, pero queda por revisar", async () => {
+    const e = await conVarios();
+    await guardarConfiguracionVentas(e.dueno, { topePrecioLibre: "10000" });
+    const r = await registrarVenta(e.cajero, e.venta({ lineas: [e.lineaVarios("20000", "Audífonos usados")], pagos: [{ medio: "efectivo", valor: "100000" }] }));
+    expect(r.estado).toBe("aplicada");
+    expect(r.revision[0]).toMatch(/\$ 20\.000.*\$ 10\.000/);
+    const debajo = await registrarVenta(e.cajero, e.venta({ lineas: [e.lineaVarios("10000", "Pila")], pagos: [{ medio: "efectivo", valor: "100000" }] }));
+    expect(debajo.revision).toEqual([]);
+  });
+
+  it("un producto normal sigue sin aceptar otro precio", async () => {
+    const e = await conVarios();
+    await expect(
+      registrarVenta(e.cajero, e.venta({ lineas: [{ varianteId: e.varianteId, cantidad: "1", precio: "1", descuento: "0", tasa: "19", nota: "trampa" }] })),
+    ).rejects.toThrow(/precio de Galletas cambió/);
+  });
+
+  it("la configuración cambia solo lo que llega, y el tope vacío lo quita", async () => {
+    const e = await escenario();
+    await guardarConfiguracionVentas(e.dueno, { topePrecioLibre: "50000", notaPrecioLibreObligatoria: false });
+    await guardarConfiguracionVentas(e.dueno, { venderSinExistencias: false });
+    expect(await obtenerConfiguracionVentas(e.dueno)).toEqual({
+      vender_sin_existencias: false,
+      precio_libre_nota_obligatoria: false,
+      precio_libre_tope: "50000.00",
+    });
+    await guardarConfiguracionVentas(e.dueno, { topePrecioLibre: "" });
+    expect((await obtenerConfiguracionVentas(e.dueno)).precio_libre_tope).toBeNull();
+    await expect(guardarConfiguracionVentas(e.dueno, { topePrecioLibre: "0" })).rejects.toThrow(/mayor que cero/);
+    await expect(guardarConfiguracionVentas(e.cajero, { venderSinExistencias: true })).rejects.toThrow(/permiso/);
+  });
+
+  it("el resumen muestra lo vendido con precio libre y no lo cuenta en la ganancia", async () => {
+    const e = await conVarios();
+    await registrarVenta(e.cajero, e.venta({ lineas: [e.lineaVarios("11900", "Pila AA")], pagos: [{ medio: "efectivo", valor: "100000" }] }));
+    await registrarVenta(e.cajero, e.venta());
+    const r = await resumenDelDia(e.dueno, hoyEnColombia());
+    expect(r.precioLibre).toBe("11900.00");
+    expect(r.ganancia).toMatchObject({ ganancia: "600.00", lineasSinCosto: "1", ventasSinCosto: "10000.00" });
+  });
+
+  it("un negocio no puede vender el Varios de otro", async () => {
+    const a = await conVarios();
+    const b = await escenario();
+    await expect(registrarVenta(b.cajero, b.venta({ lineas: [a.lineaVarios("1000", "Pila")], pagos: [{ medio: "efectivo", valor: "100000" }] }))).rejects.toThrow(/Producto no encontrado/);
   });
 });
 

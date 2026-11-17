@@ -90,6 +90,17 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
       [fecha],
     );
 
+    // Lo vendido con precio libre, como Varios, menos lo devuelto de esas líneas.
+    const libre = await tx.query<{ valor: string }>(
+      `with ${RANGO}
+       select (coalesce((select sum(l.total) from venta_lineas l join dia_ventas v on v.id = l.venta_id where l.precio_libre), 0)
+             - coalesce((select sum(dl.total) from devolucion_lineas dl
+                         join dia_devoluciones d on d.id = dl.devolucion_id
+                         join venta_lineas l on l.id = dl.venta_linea_id
+                         where l.precio_libre), 0))::numeric(14, 2)::text as valor`,
+      [fecha],
+    );
+
     const cierres = await tx.query<{
       id: string;
       caja: string;
@@ -143,6 +154,6 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
       };
     }
 
-    return { fecha, total, cajas, medios: medios.rows, cierres: cierres.rows, ganancia };
+    return { fecha, total, cajas, medios: medios.rows, precioLibre: libre.rows[0].valor, cierres: cierres.rows, ganancia };
   });
 }

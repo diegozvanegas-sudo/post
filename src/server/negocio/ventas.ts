@@ -9,7 +9,7 @@ import {
   sumarCantidades,
   sumarDinero,
 } from "@/lib/calculo-venta";
-import { campoCantidad, campoDecimal, esPositivo } from "@/lib/decimal";
+import { campoCantidad, campoDecimal, esPositivo, formatearDinero } from "@/lib/decimal";
 import { puede } from "@/lib/permisos";
 import type { Actor } from "@/server/auth/sesiones";
 import { registrarAuditoria } from "@/server/auditoria";
@@ -41,6 +41,8 @@ const ventaSchema = z.object({
         precio: campoDecimal(2, "el precio"),
         descuento: campoDecimal(2, "el descuento"),
         tasa: campoDecimal(2, "el impuesto"),
+        // Solo en productos con precio libre: qué se vendió.
+        nota: z.string().trim().max(80, "La descripción de Varios es muy larga.").default(""),
       }),
     )
     .min(1, "La venta no tiene productos.")
@@ -130,9 +132,10 @@ export async function registrarVenta(actor: Actor, entrada: unknown) {
       tasa: string;
       activo: boolean;
       controla_inventario: boolean;
+      precio_libre: boolean;
     }>(
       `select v.id, p.nombre as producto, v.nombre as variante, v.precio, v.costo, i.tasa,
-              (v.activo and p.activo) as activo, p.controla_inventario
+              (v.activo and p.activo) as activo, p.controla_inventario, p.precio_libre
        from variantes v
        join productos p on p.id = v.producto_id
        join impuestos i on i.id = p.impuesto_id
@@ -146,12 +149,30 @@ export async function registrarVenta(actor: Actor, entrada: unknown) {
       const v = porId.get(id)!;
       return v.variante === "Única" ? v.producto : `${v.producto} · ${v.variante}`;
     };
+    const descripcionLinea = (linea: (typeof datos.lineas)[number]) =>
+      porId.get(linea.varianteId)!.precio_libre && linea.nota ? `${descripcion(linea.varianteId)}: ${linea.nota}` : descripcion(linea.varianteId);
 
-    for (const linea of datos.lineas) {
+    const { rows: negocio } = await tx.query<{
+      vender_sin_existencias: boolean;
+      precio_libre_nota_obligatoria: boolean;
+      precio_libre_tope: string | null;
+    }>("select vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope from tenants where id = $1", [actor.tenantId]);
+    const ajustes = negocio[0];
+
+    for (const [i, linea] of datos.lineas.entries()) {
       const actual = porId.get(linea.varianteId)!;
       const nombre = descripcion(linea.varianteId);
       if (!actual.activo) observar(`${nombre} ya no está activo.`);
-      if (!mismoDinero(actual.precio, linea.precio)) observar(`El precio de ${nombre} cambió. Revisa la venta.`);
+      if (actual.precio_libre) {
+        if (!esPositivo(linea.precio)) observar(`Escribe el precio de ${nombre}.`);
+        if (!linea.nota && ajustes.precio_libre_nota_obligatoria) observar(`Escribe qué se vendió en ${nombre}.`);
+        // Superar el tope no detiene la venta: queda para que el dueño la revise.
+        if (ajustes.precio_libre_tope && cantidadMayor(calculo.lineas[i].total, ajustes.precio_libre_tope)) {
+          revision.push(`${nombre} se vendió por ${formatearDinero(calculo.lineas[i].total)}, más que el tope de ${formatearDinero(ajustes.precio_libre_tope)}.`);
+        }
+      } else if (!mismoDinero(actual.precio, linea.precio)) {
+        observar(`El precio de ${nombre} cambió. Revisa la venta.`);
+      }
       if (!mismoDinero(actual.tasa, linea.tasa)) observar(`El impuesto de ${nombre} cambió. Revisa la venta.`);
     }
 
@@ -159,14 +180,13 @@ export async function registrarVenta(actor: Actor, entrada: unknown) {
       "select variante_id, sum(cantidad) as cantidad from movimientos_inventario where bodega_id = $1 and variante_id = any($2::uuid[]) group by variante_id",
       [bodegaId, ids],
     );
-    const { rows: negocio } = await tx.query<{ vender_sin_existencias: boolean }>("select vender_sin_existencias from tenants where id = $1", [actor.tenantId]);
     for (const id of ids) {
       if (!porId.get(id)!.controla_inventario) continue;
       const pedida = sumarCantidades(datos.lineas.filter((l) => l.varianteId === id).map((l) => l.cantidad));
       const hay = existencias.find((e) => e.variante_id === id)?.cantidad ?? "0";
       if (hay.startsWith("-") || cantidadMayor(pedida, hay)) {
         const mensaje = `No había existencias suficientes de ${descripcion(id)}.`;
-        if (enLinea && !negocio[0].vender_sin_existencias) throw new ErrorNegocio(mensaje);
+        if (enLinea && !ajustes.vender_sin_existencias) throw new ErrorNegocio(mensaje);
         revision.push(mensaje);
       }
     }
@@ -208,11 +228,11 @@ export async function registrarVenta(actor: Actor, entrada: unknown) {
       const actual = porId.get(linea.varianteId)!;
       const c = calculo.lineas[i];
       const { rows } = await tx.query<{ id: string }>(
-        `insert into venta_lineas (tenant_id, venta_id, variante_id, descripcion, controla_inventario, cantidad, precio, descuento, tasa, base, impuesto, total, costo)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+        `insert into venta_lineas (tenant_id, venta_id, variante_id, descripcion, controla_inventario, cantidad, precio, descuento, tasa, base, impuesto, total, costo, precio_libre)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
         [
-          actor.tenantId, datos.id, linea.varianteId, descripcion(linea.varianteId), actual.controla_inventario,
-          linea.cantidad, linea.precio, c.descuento, linea.tasa, c.base, c.impuesto, c.total, actual.costo,
+          actor.tenantId, datos.id, linea.varianteId, descripcionLinea(linea), actual.controla_inventario,
+          linea.cantidad, linea.precio, c.descuento, linea.tasa, c.base, c.impuesto, c.total, actual.costo, actual.precio_libre,
         ],
       );
       if (actual.controla_inventario) {
@@ -510,25 +530,61 @@ export async function obtenerVenta(actor: Actor, id: string) {
   });
 }
 
+export type ConfiguracionVentas = {
+  vender_sin_existencias: boolean;
+  precio_libre_nota_obligatoria: boolean;
+  precio_libre_tope: string | null;
+};
+
+const COLUMNAS_CONFIGURACION = "vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope";
+
 export async function obtenerConfiguracionVentas(actor: Actor) {
   exigir(actor, "ventas:configurar");
   const { rows } = await conTenant(actor.tenantId, (tx) =>
-    tx.query<{ vender_sin_existencias: boolean }>("select vender_sin_existencias from tenants where id = $1", [actor.tenantId]),
+    tx.query<ConfiguracionVentas>(`select ${COLUMNAS_CONFIGURACION} from tenants where id = $1`, [actor.tenantId]),
   );
   return rows[0];
 }
 
-export async function guardarConfiguracionVentas(actor: Actor, venderSinExistencias: boolean) {
+const configuracionSchema = z.object({
+  venderSinExistencias: z.boolean().optional(),
+  notaPrecioLibreObligatoria: z.boolean().optional(),
+  // Vacío quita el tope.
+  topePrecioLibre: z
+    .string()
+    .trim()
+    .transform((v) => v || null)
+    .pipe(campoDecimal(2, "el tope de precio libre").nullable())
+    .optional(),
+});
+
+/** Solo cambia lo que llega. */
+export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown) {
   exigir(actor, "ventas:configurar");
+  const datos = validar(configuracionSchema, entrada);
+  if (datos.topePrecioLibre && !esPositivo(datos.topePrecioLibre)) throw new ErrorNegocio("El tope debe ser mayor que cero, o déjalo vacío.");
   await conTenant(actor.tenantId, async (tx) => {
-    await tx.query("update tenants set vender_sin_existencias = $1 where id = $2", [venderSinExistencias, actor.tenantId]);
+    const { rows } = await tx.query<ConfiguracionVentas>(
+      `update tenants set
+         vender_sin_existencias = coalesce($2, vender_sin_existencias),
+         precio_libre_nota_obligatoria = coalesce($3, precio_libre_nota_obligatoria),
+         precio_libre_tope = case when $4 then $5::numeric else precio_libre_tope end
+       where id = $1 returning ${COLUMNAS_CONFIGURACION}`,
+      [
+        actor.tenantId,
+        datos.venderSinExistencias ?? null,
+        datos.notaPrecioLibreObligatoria ?? null,
+        datos.topePrecioLibre !== undefined,
+        datos.topePrecioLibre ?? null,
+      ],
+    );
     await registrarAuditoria(tx, {
       tenantId: actor.tenantId,
       usuarioId: actor.usuario.id,
       accion: "ventas.configuradas",
       entidad: "tenant",
       entidadId: actor.tenantId,
-      detalle: { venderSinExistencias },
+      detalle: rows[0],
     });
   });
 }

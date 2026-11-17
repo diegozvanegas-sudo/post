@@ -96,6 +96,8 @@ cajas ─┬─ rangos_consecutivos
 
 **Cierre por medio.** `conteos_cierre` guarda, por turno, una fila de efectivo, una de tarjeta y una de transferencia, con esperado, contado y diferencia. La base exige que la diferencia sea contado − esperado y una sola fila por medio. El cierre las escribe en la misma transacción que actualiza `turnos_caja`, con el turno bloqueado. Las columnas de efectivo de `turnos_caja` se conservan, para que los cierres anteriores se sigan leyendo igual.
 
+**Precio libre.** `productos.precio_libre` permite que la línea traiga su precio y una nota, que se guarda en la descripción. `venta_lineas.precio_libre` copia la marca al vender. Cada negocio recibe **Varios** con `crear_producto_varios`, desde `crear_negocio`. Los ajustes viven en `tenants`, y `pos_app` solo puede cambiar esas columnas.
+
 **Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en hora de Colombia dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
 
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).

@@ -362,6 +362,19 @@ await caso("18. Catálogo grande: más de 3.000 referencias", async () => {
   await buscador(c).fill("");
 });
 
+await caso("18b. Producto que no está creado: se vende como Varios", async () => {
+  await abrirCaja(c);
+  await agregar(c, "varios", /Varios/);
+  await c.getByLabel("Precio de Varios").fill("8000");
+  await c.getByRole("alert").filter({ hasText: "qué se vendió" }).waitFor();
+  ok(await cobrarBtn(c).isDisabled(), "sin decir qué se vendió no deja cobrar");
+  await c.getByLabel("Qué se vendió en Varios").fill("Pila AA");
+  await esperarTotal(c, "8.000");
+  const r = await cobrar(c);
+  efectivo += 8000;
+  ok(r.includes("Varios: Pila AA") && r.includes("8.000"), "el recibo dice qué se vendió y a qué precio");
+});
+
 await caso("19. La caja de otra pantalla quedó cerrada", async () => {
   await abrirCaja(d);
   await agregar(d, "vidrio", VID_S);

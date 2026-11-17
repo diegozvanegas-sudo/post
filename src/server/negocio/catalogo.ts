@@ -69,6 +69,7 @@ const datosProductoSchema = z.object({
   impuestoId: z.uuid("Elige un impuesto"),
   unidad: z.enum(UNIDADES, "Elige una unidad"),
   controlaInventario: z.string().optional().transform((v) => v === "on"),
+  precioLibre: z.string().optional().transform((v) => v === "on"),
 });
 
 export type DatosVariante = z.infer<typeof datosVarianteSchema>;
@@ -161,9 +162,9 @@ export async function crearProducto(actor: Actor, entrada: unknown) {
 
   return escribir(actor, async (tx) => {
     const { rows } = await tx.query<{ id: string }>(
-      `insert into productos (tenant_id, nombre, categoria_id, impuesto_id, unidad, controla_inventario)
-       values ($1, $2, $3, $4, $5, $6) returning id`,
-      [actor.tenantId, producto.nombre, producto.categoriaId, producto.impuestoId, producto.unidad, producto.controlaInventario],
+      `insert into productos (tenant_id, nombre, categoria_id, impuesto_id, unidad, controla_inventario, precio_libre)
+       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+      [actor.tenantId, producto.nombre, producto.categoriaId, producto.impuestoId, producto.unidad, producto.controlaInventario, producto.precioLibre],
     );
     const varianteId = await insertarVariante(tx, actor.tenantId, rows[0].id, variante);
     await registrarAuditoria(tx, {
@@ -184,8 +185,8 @@ export async function actualizarProducto(actor: Actor, id: string, entrada: unkn
   const datos = validar(datosProductoSchema, entrada);
   await escribir(actor, async (tx) => {
     const { rowCount } = await tx.query(
-      "update productos set nombre = $1, categoria_id = $2, impuesto_id = $3, unidad = $4, controla_inventario = $5 where id = $6",
-      [datos.nombre, datos.categoriaId, datos.impuestoId, datos.unidad, datos.controlaInventario, id],
+      "update productos set nombre = $1, categoria_id = $2, impuesto_id = $3, unidad = $4, controla_inventario = $5, precio_libre = $6 where id = $7",
+      [datos.nombre, datos.categoriaId, datos.impuestoId, datos.unidad, datos.controlaInventario, datos.precioLibre, id],
     );
     if (!rowCount) throw new ErrorNegocio("Producto no encontrado.");
     await registrarAuditoria(tx, {
@@ -361,8 +362,9 @@ export async function obtenerProducto(actor: Actor, id: string) {
       impuesto_id: string;
       unidad: string;
       controla_inventario: boolean;
+      precio_libre: boolean;
       activo: boolean;
-    }>("select id, nombre, categoria_id, impuesto_id, unidad, controla_inventario, activo from productos where id = $1", [id]);
+    }>("select id, nombre, categoria_id, impuesto_id, unidad, controla_inventario, precio_libre, activo from productos where id = $1", [id]);
     if (!producto.rows[0]) return null;
     const variantes = await tx.query<{
       id: string;

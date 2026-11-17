@@ -13,12 +13,15 @@ export type ProductoCaja = {
   tasa: string;
   unidad: string;
   controla_inventario: boolean;
+  /** El cajero escribe el precio y qué vendió, como en "Varios". Puede faltar en datos guardados antes de existir. */
+  precio_libre?: boolean;
   /** Dato de la última descarga: sin conexión no incluye lo vendido después. */
   existencia: string;
 };
 
 export type CajaLocal = { id: string; nombre: string; serie: string; turno_id: string | null };
-export type DatosCaja = { cajas: CajaLocal[]; catalogo: ProductoCaja[] };
+export type AjustesCaja = { notaPrecioLibreObligatoria: boolean };
+export type DatosCaja = { cajas: CajaLocal[]; catalogo: ProductoCaja[]; ajustes?: AjustesCaja };
 export type Rango = { cajaId: string; serie: string; siguiente: number; hasta: number };
 
 export type DatosRecibo = {
@@ -44,7 +47,7 @@ export type VentaEnviable = {
   origen: "en_linea" | "sin_conexion";
   vendidaEn: string;
   motivoDescuento: string;
-  lineas: { varianteId: string; cantidad: string; precio: string; descuento: string; tasa: string }[];
+  lineas: { varianteId: string; cantidad: string; precio: string; descuento: string; tasa: string; nota?: string }[];
   pagos: { medio: MedioPago; valor: string }[];
 };
 
