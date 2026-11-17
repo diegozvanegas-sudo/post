@@ -106,7 +106,9 @@ cajas ─┬─ rangos_consecutivos
 
 **Descuentos.** Sin `ventas:descontar`, quien vende puede descontar si `tenants.cajero_descuenta` está activo. El tope se compara en enteros exactos con `superaPorcentaje`, sobre el valor de la venta antes de descuentos. La caja aplica la misma regla antes de cobrar.
 
-**Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en hora de Colombia dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
+**Zona horaria.** `tenants.zona_horaria` viaja en la sesión como `negocio.zonaHoraria`. Las pantallas del servidor formatean las fechas con `src/lib/fechas.ts` en esa zona, nunca en la del servidor. Un disparador rechaza zonas que PostgreSQL no conoce.
+
+**Resumen del día.** `src/server/negocio/reportes.ts` solo lee. Calcula los límites del día en la zona horaria del negocio (`tenants.zona_horaria`) dentro de PostgreSQL y suma ahí todo el dinero, sin pasar por números de JavaScript. Una venta cuenta por `vendida_en` y una devolución por `creado_en`. La ganancia solo se calcula para quien tiene `costos:ver`.
 
 La vista `existencias` suma los movimientos por bodega y variante, y respeta el aislamiento (`security_invoker`).
 

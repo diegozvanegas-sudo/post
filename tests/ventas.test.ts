@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { calcularDevolucionLinea, calcularLinea, calcularVenta, mismoDinero, sumarCantidades, sumarDinero, superaPorcentaje, textoPorcentaje } from "@/lib/calculo-venta";
 import { normalizarCantidad } from "@/lib/decimal";
+import { formatearFechaHora, hoyEn } from "@/lib/fechas";
 import { cerrarPool, conTenant } from "@/server/db/pool";
 import {
   abrirTurno,
@@ -988,6 +989,40 @@ describe("descuentos configurables", () => {
     expect(superaPorcentaje("0.01", "0.03", "33.33")).toBe(true);
     expect(textoPorcentaje("12.50")).toBe("12,5");
     expect(textoPorcentaje("100.00")).toBe("100");
+  });
+});
+
+describe("zona horaria del negocio", () => {
+  it("viene en Colombia, viaja en la sesión y solo acepta zonas reales", async () => {
+    const e = await escenario();
+    expect((await obtenerConfiguracionVentas(e.dueno)).zona_horaria).toBe("America/Bogota");
+    expect((await contextoDe(e.slug, e.email)).negocio.zonaHoraria).toBe("America/Bogota");
+    await guardarConfiguracionVentas(e.dueno, { zonaHoraria: "America/Mexico_City" });
+    expect((await obtenerDatosCaja(e.cajero)).ajustes.zonaHoraria).toBe("America/Mexico_City");
+    await expect(guardarConfiguracionVentas(e.dueno, { zonaHoraria: "Marte/Base" })).rejects.toThrow(/Zona horaria no válida/);
+    await expect(conTenant(e.tenantId, (tx) => tx.query("update tenants set zona_horaria = 'Marte/Base' where id = $1", [e.tenantId]))).rejects.toThrow(
+      /no válida/,
+    );
+  });
+
+  it("el día del resumen se cuenta en la zona del negocio", async () => {
+    const e = await escenario();
+    // 04:30 UTC: en Bogotá todavía es el 9 de marzo; en Madrid ya es el 10.
+    await registrarVenta(e.cajero, e.venta({ origen: "sin_conexion", vendidaEn: "2026-03-10T04:30:00Z" }));
+    expect((await resumenDelDia(e.dueno, "2026-03-09")).total.ventas).toBe("1");
+    expect((await resumenDelDia(e.dueno, "2026-03-10")).total.ventas).toBe("0");
+    await guardarConfiguracionVentas(e.dueno, { zonaHoraria: "Europe/Madrid" });
+    const madrid = await resumenDelDia(e.dueno, "2026-03-10");
+    expect(madrid).toMatchObject({ zona: "Europe/Madrid", total: { ventas: "1" } });
+    expect((await resumenDelDia(e.dueno, "2026-03-09")).total.ventas).toBe("0");
+  });
+
+  it("las fechas se muestran en la zona pedida, no en la del servidor", () => {
+    const instante = "2026-03-10T04:30:00Z";
+    expect(formatearFechaHora(instante, "America/Bogota")).toMatch(/^9\/3\/2026/);
+    expect(formatearFechaHora(instante, "Europe/Madrid")).toMatch(/^10\/3\/2026/);
+    expect(hoyEn("America/Bogota", new Date(instante))).toBe("2026-03-09");
+    expect(hoyEn("Asia/Tokyo", new Date(instante))).toBe("2026-03-10");
   });
 });
 

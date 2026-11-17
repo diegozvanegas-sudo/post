@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatearDinero } from "@/lib/decimal";
+import { formatearFechaHora } from "@/lib/fechas";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
@@ -58,7 +59,7 @@ export default async function PaginaVentas({ searchParams }: Props) {
               {filas.map((v) => (
                 <tr key={v.id} className="border-b border-linea">
                   <td className="p-2"><Link href={`/ventas/${v.id}`} className="underline">{v.serie}-{v.numero}</Link></td>
-                  <td className="p-2">{v.vendida_en.toLocaleString("es-CO")}</td>
+                  <td className="p-2">{formatearFechaHora(v.vendida_en, negocio.zonaHoraria)}</td>
                   <td className="p-2">{v.usuario}</td>
                   <td className="p-2 text-right tabular-nums">{formatearDinero(v.total)}</td>
                   <td className="p-2">

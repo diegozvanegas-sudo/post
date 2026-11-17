@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Recibo } from "@/app/(app)/caja/recibo";
 import { NOMBRE_MEDIO, restarCantidades } from "@/lib/calculo-venta";
 import { esPositivo, formatearDinero } from "@/lib/decimal";
+import { formatearFechaHora } from "@/lib/fechas";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
@@ -55,6 +56,7 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
       )}
 
       <Recibo
+        zona={negocio.zonaHoraria}
         marca={{ negocio: negocio.nombre, encabezado: negocio.marca.reciboEncabezado, pie: negocio.marca.reciboPie }}
         datos={{
           serie: venta.serie,
@@ -87,7 +89,7 @@ export default async function PaginaVenta({ params }: { params: Promise<{ id: st
               <li key={d.id} className="py-2">
                 <strong>{d.tipo === "anulacion" ? "Anulación" : "Devolución"} D{d.serie}-{d.numero}</strong> · {formatearDinero(d.total)} en {NOMBRE_MEDIO[d.medio_reembolso]}
                 <br />
-                {d.motivo} · {d.usuario} · {d.creado_en.toLocaleString("es-CO")}
+                {d.motivo} · {d.usuario} · {formatearFechaHora(d.creado_en, negocio.zonaHoraria)}
                 {d.venta_cambio && (
                   <>
                     {" · "}

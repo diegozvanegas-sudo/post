@@ -52,8 +52,10 @@ export async function obtenerDatosCaja(actor: Actor) {
       cajero_descuenta: boolean;
       descuento_maximo_cajero: string | null;
       motivo_descuento_obligatorio: boolean;
+      zona_horaria: string;
     }>(
-      "select precio_libre_nota_obligatoria, cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio from tenants where id = $1",
+      `select precio_libre_nota_obligatoria, cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio, zona_horaria
+       from tenants where id = $1`,
       [actor.tenantId],
     );
     const a = ajustes.rows[0];
@@ -67,6 +69,7 @@ export async function obtenerDatosCaja(actor: Actor) {
         cajeroDescuenta: a.cajero_descuenta,
         descuentoMaximoCajero: a.descuento_maximo_cajero,
         motivoDescuentoObligatorio: a.motivo_descuento_obligatorio,
+        zonaHoraria: a.zona_horaria,
       },
     };
   });

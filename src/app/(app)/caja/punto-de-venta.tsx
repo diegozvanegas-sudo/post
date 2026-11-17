@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlmacenLocal, type DatosCaja, type DatosRecibo, type ProductoCaja, type Rango, type VentaEnCola } from "@/lib/almacen-local";
 import { calcularSaldo, type DatosCambio } from "@/lib/cambio";
+import { ZONA_PREDETERMINADA } from "@/lib/fechas";
 import {
   calcularVenta,
   cantidadMayor,
@@ -552,7 +553,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
           {cambio ? "Cambio registrado" : "Venta registrada"}
           {esPositivo(recibo.cambio) && ` · ${cambio ? "Entrega" : "Cambio"}: ${formatearDinero(recibo.cambio)}`}
         </h1>
-        <Recibo datos={recibo} marca={marca} />
+        <Recibo datos={recibo} marca={marca} zona={datos?.ajustes?.zonaHoraria ?? ZONA_PREDETERMINADA} />
         <div className="no-imprimir flex flex-wrap gap-3">
           <button className="boton" onClick={nuevaVenta} autoFocus>Nueva venta</button>
           <button className="boton-secundario" onClick={() => window.print()}>Imprimir recibo</button>

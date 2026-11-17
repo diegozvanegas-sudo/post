@@ -2,25 +2,24 @@ import { z } from "zod";
 import type { Actor } from "@/server/auth/sesiones";
 import { conTenant } from "@/server/db/pool";
 import { ErrorNegocio } from "@/server/errores";
+import { hoyEn, ZONA_PREDETERMINADA } from "@/lib/fechas";
 import { puede } from "@/lib/permisos";
 import { exigir } from "./catalogo";
 
-/** Los días se cuentan en hora de Colombia, no del servidor. */
-export const ZONA_HORARIA = "America/Bogota";
-
+/** Para las pruebas y los negocios que no la cambiaron: el día en Colombia. */
 export function hoyEnColombia(ahora = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA_HORARIA, year: "numeric", month: "2-digit", day: "2-digit" }).format(ahora);
+  return hoyEn(ZONA_PREDETERMINADA, ahora);
 }
 
 const fechaValida = z.iso.date("Fecha no válida.");
 
 export const esFechaValida = (fecha: string | undefined): fecha is string => fechaValida.safeParse(fecha).success;
 
-// $1 es la fecha. Una venta cuenta el día en que se hizo, aunque haya subido después sin conexión.
+// $1 es la fecha y $2 la zona horaria del negocio. Una venta cuenta el día en que se hizo, aunque haya subido después sin conexión.
 // Una devolución o anulación cuenta el día en que se registró, que es cuando sale el dinero.
 const RANGO = `rango as (
-  select ($1::date)::timestamp at time zone '${ZONA_HORARIA}' as desde,
-         ($1::date + 1)::timestamp at time zone '${ZONA_HORARIA}' as hasta
+  select ($1::date)::timestamp at time zone $2::text as desde,
+         ($1::date + 1)::timestamp at time zone $2::text as hasta
 ), dia_ventas as (
   select v.* from ventas v, rango r where v.vendida_en >= r.desde and v.vendida_en < r.hasta
 ), dia_devoluciones as (
@@ -49,6 +48,8 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
   const verCostos = puede(actor.usuario.rol, "costos:ver");
 
   return conTenant(actor.tenantId, async (tx) => {
+    const { rows: negocio } = await tx.query<{ zona: string }>("select zona_horaria as zona from tenants where id = $1", [actor.tenantId]);
+    const zona = negocio[0].zona;
     const filas = await tx.query<FilaResumen>(
       `with ${RANGO}, mov as (
          select caja_id, 1 as ventas, total as vendido, descuento, 0 as anulaciones, 0 as devoluciones, 0::numeric as devuelto
@@ -68,7 +69,7 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
        from mov m join cajas c on c.id = m.caja_id
        group by rollup ((c.id, c.nombre))
        order by grouping(c.id), c.nombre`,
-      [fecha],
+      [fecha, zona],
     );
     // Sin movimientos, rollup no devuelve ni la fila del total.
     const total = filas.rows.find((f) => f.caja === null) ?? {
@@ -90,7 +91,7 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
        where medio <> 'cambio'
        group by medio
        order by array_position(array['efectivo', 'tarjeta', 'transferencia', 'otro'], medio)`,
-      [fecha],
+      [fecha, zona],
     );
 
     // Lo vendido con precio libre, como Varios, menos lo devuelto de esas líneas.
@@ -101,7 +102,7 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
                          join dia_devoluciones d on d.id = dl.devolucion_id
                          join venta_lineas l on l.id = dl.venta_linea_id
                          where l.precio_libre), 0))::numeric(14, 2)::text as valor`,
-      [fecha],
+      [fecha, zona],
     );
 
     const cierres = await tx.query<{
@@ -123,7 +124,7 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
        from turnos_caja t join cajas c on c.id = t.caja_id join usuarios u on u.id = t.cerrado_por, rango r
        where t.cerrado_en >= r.desde and t.cerrado_en < r.hasta
        order by t.cerrado_en`,
-      [fecha],
+      [fecha, zona],
     );
 
     let ganancia: { ventasSinIva: string; costo: string; ganancia: string; lineasSinCosto: string; ventasSinCosto: string } | null = null;
@@ -145,7 +146,7 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
                 count(*) filter (where costo is null and base > 0)::text as lineas_sin_costo,
                 coalesce(sum(base) filter (where costo is null), 0)::numeric(14, 2)::text as ventas_sin_costo
          from partes`,
-        [fecha],
+        [fecha, zona],
       );
       const fila = g.rows[0];
       ganancia = {
@@ -157,6 +158,6 @@ export async function resumenDelDia(actor: Actor, fecha: string) {
       };
     }
 
-    return { fecha, total, cajas, medios: medios.rows, precioLibre: libre.rows[0].valor, cierres: cierres.rows, ganancia };
+    return { fecha, zona, total, cajas, medios: medios.rows, precioLibre: libre.rows[0].valor, cierres: cierres.rows, ganancia };
   });
 }

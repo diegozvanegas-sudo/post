@@ -6,13 +6,13 @@ import { exigirContexto } from "@/server/auth/contexto";
 import { listarMovimientos } from "@/server/negocio/inventario";
 
 const TIPOS: Record<string, string> = { inicial: "Inicial", ajuste: "Ajuste" };
-const FECHA = new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" });
 
 export default async function PaginaMovimientos({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   const contexto = await exigirContexto();
   if (!puede(contexto.usuario.rol, "inventario:ver")) redirect("/panel");
   const { pagina } = await searchParams;
   const { filas, hayMas, pagina: actual } = await listarMovimientos(contexto, { pagina: Number(pagina) || 1 });
+  const fecha = new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: contexto.negocio.zonaHoraria });
 
   return (
     <>
@@ -37,7 +37,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
             <tbody>
               {filas.map((m) => (
                 <tr key={m.id} className="border-b border-linea">
-                  <td className="p-2 whitespace-nowrap">{FECHA.format(m.creado_en)}</td>
+                  <td className="p-2 whitespace-nowrap">{fecha.format(m.creado_en)}</td>
                   <td className="p-2">{m.producto}{m.variante !== "Única" && ` · ${m.variante}`}</td>
                   <td className="p-2">{m.bodega}</td>
                   <td className="p-2">{TIPOS[m.tipo] ?? m.tipo}</td>

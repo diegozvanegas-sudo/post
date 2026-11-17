@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { esPositivo, formatearDinero } from "@/lib/decimal";
+import { formatearFechaHora } from "@/lib/fechas";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
@@ -47,7 +48,7 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
             <h2 className="text-lg font-semibold">{caja.nombre}</h2>
             {caja.turno_id ? (
               <>
-                <p>Abierta por {caja.abierto_por} el {caja.abierto_en!.toLocaleString("es-CO")}.</p>
+                <p>Abierta por {caja.abierto_por} el {formatearFechaHora(caja.abierto_en!, negocio.zonaHoraria)}.</p>
                 {esperados.get(caja.turno_id) && (
                   <div className="space-y-1">
                     <h3 className="font-semibold">Lo esperado ahora</h3>
@@ -95,7 +96,7 @@ export default async function PaginaTurno({ searchParams }: { searchParams: Prom
                   {historial.map((t) => (
                     <tr key={t.id} className="border-b border-linea">
                       <td className="p-2">{t.caja}</td>
-                      <td className="p-2">{t.cerrado_en.toLocaleString("es-CO")}</td>
+                      <td className="p-2">{formatearFechaHora(t.cerrado_en, negocio.zonaHoraria)}</td>
                       <td className="p-2">{t.cerrado_por}</td>
                       <td className="p-2 text-right tabular-nums">{formatearDinero(t.esperado)}</td>
                       <td className="p-2 text-right tabular-nums">{formatearDinero(t.contado)}</td>

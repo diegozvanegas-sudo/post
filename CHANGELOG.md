@@ -1,5 +1,15 @@
 # Cambios
 
+## 2026-11-16 — Zona horaria por negocio
+
+**Añadido**
+
+- En **Configurar ventas**: la zona horaria del negocio. Migración `0012_zona_horaria.sql`: ejecuta `npm run db:migrar`.
+
+**Corregido**
+
+- Listados de ventas, turnos, devoluciones y el recibo de una venta mostraban la hora del servidor. En un servidor en UTC salían con cinco horas de diferencia. Ahora usan la zona del negocio.
+
 ## 2026-11-16 — Descuentos configurables
 
 **Añadido**

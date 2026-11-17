@@ -203,3 +203,9 @@
 - **Motivo:** en mostrador es común redondear o dar un descuento al cliente frecuente, y esperar al dueño detiene la venta.
 - **Alternativas evaluadas:** un tope en pesos, que no escala con el valor de la venta.
 - **Consecuencias:** viene apagado. El tope es un porcentaje del valor antes de descuentos. Sin conexión, un descuento mayor se acepta y queda por revisar, porque ya se cobró. El motivo puede dejar de ser obligatorio.
+
+## 2026-11-16 — Cada negocio tiene su zona horaria
+
+- **Motivo:** el día del resumen y el plazo de devoluciones dependían de una zona fija, y varias pantallas mostraban la hora del servidor, que en producción suele estar en UTC: cinco horas de diferencia en Colombia.
+- **Alternativas evaluadas:** fijar el servidor en hora de Colombia, que no sirve para negocios en otro país y es fácil de olvidar al desplegar.
+- **Consecuencias:** viene en `America/Bogota`. Cambiarla cambia qué ventas caen en cada día del resumen, no las ventas.

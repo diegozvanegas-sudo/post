@@ -60,6 +60,7 @@ export async function configurarVentasAccion(_previo: EstadoFormulario, formular
     cajeroDescuenta: marcada("cajeroDescuenta"),
     descuentoMaximoCajero: String(formulario.get("descuentoMaximoCajero") ?? ""),
     motivoDescuentoObligatorio: marcada("motivoDescuentoObligatorio"),
+    zonaHoraria: String(formulario.get("zonaHoraria") ?? ""),
   };
   return ejecutar(() => guardarConfiguracionVentas(contexto, entrada), "Configuración guardada.", formulario);
 }

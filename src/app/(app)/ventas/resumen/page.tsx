@@ -6,9 +6,9 @@ import { esPositivo, formatearDinero } from "@/lib/decimal";
 import { funcionActiva } from "@/lib/funciones";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
-import { esFechaValida, hoyEnColombia, resumenDelDia, ZONA_HORARIA, type FilaResumen } from "@/server/negocio/reportes";
+import { formatearHora, hoyEn } from "@/lib/fechas";
+import { esFechaValida, resumenDelDia, type FilaResumen } from "@/server/negocio/reportes";
 
-const HORA = new Intl.DateTimeFormat("es-CO", { timeStyle: "short", timeZone: ZONA_HORARIA });
 const DIA = new Intl.DateTimeFormat("es-CO", { dateStyle: "full", timeZone: "UTC" });
 
 export default async function PaginaResumen({ searchParams }: { searchParams: Promise<{ fecha?: string }> }) {
@@ -16,7 +16,8 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
   const { usuario, negocio } = contexto;
   if (!puede(usuario.rol, "reportes:ver_dia") || !funcionActiva(negocio.funciones, "venta_mostrador")) redirect("/panel");
   const { fecha: pedida } = await searchParams;
-  const fecha = esFechaValida(pedida) ? pedida : hoyEnColombia();
+  const hoy = hoyEn(negocio.zonaHoraria);
+  const fecha = esFechaValida(pedida) ? pedida : hoy;
   const r = await resumenDelDia(contexto, fecha);
   const sinMovimientos = r.total.ventas === "0" && r.total.anulaciones === "0" && r.total.devoluciones === "0";
 
@@ -29,11 +30,11 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
       <form className="flex flex-wrap items-end gap-3">
         <label className="block font-medium">
           Día
-          <input name="fecha" type="date" defaultValue={fecha} max={hoyEnColombia()} className="campo" />
+          <input name="fecha" type="date" defaultValue={fecha} max={hoy} className="campo" />
         </label>
         <button className="boton-secundario">Ver</button>
       </form>
-      <p className="first-letter:uppercase">{DIA.format(new Date(`${fecha}T00:00:00Z`))}, hora de Colombia.</p>
+      <p className="first-letter:uppercase">{DIA.format(new Date(`${fecha}T00:00:00Z`))}, en la zona horaria {r.zona}.</p>
 
       {sinMovimientos ? (
         <p>No hubo ventas ni devoluciones este día.</p>
@@ -94,7 +95,7 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
           r.cierres.map((c) => (
             <div key={c.id} className="space-y-2">
               <h3 className="font-semibold">
-                {c.caja}, cerrada a las {HORA.format(c.cerrado_en)} por {c.cerrado_por}
+                {c.caja}, cerrada a las {formatearHora(c.cerrado_en, r.zona)} por {c.cerrado_por}
               </h3>
               <TablaConteos titulo={`Cierre de ${c.caja}`} conteos={c.conteos} />
             </div>

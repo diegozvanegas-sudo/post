@@ -1,11 +1,13 @@
 import type { DatosRecibo } from "@/lib/almacen-local";
 import { NOMBRE_MEDIO } from "@/lib/calculo-venta";
 import { esPositivo, formatearCantidad, formatearDinero } from "@/lib/decimal";
+import { formatearFechaHora } from "@/lib/fechas";
 
 type Marca = { negocio: string; encabezado: string; pie: string };
 
 /** Se dibuja igual con o sin conexión, porque no consulta nada al servidor. */
-export function Recibo({ datos, marca }: { datos: DatosRecibo; marca: Marca }) {
+/** `zona` es la del negocio: en el servidor, la hora local sería la del servidor. */
+export function Recibo({ datos, marca, zona }: { datos: DatosRecibo; marca: Marca; zona: string }) {
   return (
     <article aria-label="Recibo" className="recibo mx-auto max-w-sm space-y-3 rounded-lg border border-linea p-4">
       <header className="text-center">
@@ -16,7 +18,7 @@ export function Recibo({ datos, marca }: { datos: DatosRecibo; marca: Marca }) {
         <dt>Recibo</dt>
         <dd className="text-right font-semibold">{datos.numero ? `${datos.serie}-${datos.numero}` : "Número pendiente"}</dd>
         <dt>Fecha</dt>
-        <dd className="text-right">{new Date(datos.vendidaEn).toLocaleString("es-CO")}</dd>
+        <dd className="text-right">{formatearFechaHora(datos.vendidaEn, zona)}</dd>
         <dt>Atendió</dt>
         <dd className="text-right">{datos.cajero}</dd>
         {datos.cambioDe && (

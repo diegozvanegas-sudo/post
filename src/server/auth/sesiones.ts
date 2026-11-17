@@ -18,7 +18,7 @@ const hashFicticio = hashContrasena(randomBytes(16).toString("hex"));
 export type Contexto = {
   tenantId: string;
   usuario: { id: string; nombre: string; email: string; rol: Rol; debeCambiarContrasena: boolean };
-  negocio: { nombre: string; slug: string; perfil: Perfil; funciones: FuncionesActivas; marca: Marca };
+  negocio: { nombre: string; slug: string; perfil: Perfil; funciones: FuncionesActivas; marca: Marca; zonaHoraria: string };
 };
 
 export type Actor = { tenantId: string; usuario: { id: string; rol: Rol } };
@@ -126,7 +126,8 @@ export async function validarSesion(token: string): Promise<Contexto | null> {
       perfil: Perfil;
       funciones: FuncionesActivas;
       marca: unknown;
-    }>("select nombre, slug, perfil, funciones, marca from tenants where id = $1", [sesion.tenant_id]);
+      zonaHoraria: string;
+    }>(`select nombre, slug, perfil, funciones, marca, zona_horaria as "zonaHoraria" from tenants where id = $1`, [sesion.tenant_id]);
     return {
       tenantId: sesion.tenant_id,
       usuario: usuario.rows[0],

@@ -27,6 +27,7 @@ export type AjustesCaja = {
   cajeroDescuenta?: boolean;
   descuentoMaximoCajero?: string | null;
   motivoDescuentoObligatorio?: boolean;
+  zonaHoraria?: string;
 };
 export type DatosCaja = { cajas: CajaLocal[]; catalogo: ProductoCaja[]; ajustes?: AjustesCaja };
 export type Rango = { cajaId: string; serie: string; siguiente: number; hasta: number };

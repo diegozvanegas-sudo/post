@@ -241,7 +241,7 @@ El dueño y el administrador ven los últimos cierres en esa misma pantalla, con
 
 ### Resumen del día
 
-En **Ventas**, pulsa **Resumen del día**. Solo lo ven el dueño y el administrador. Elige el día y verás, en hora de Colombia:
+En **Ventas**, pulsa **Resumen del día**. Solo lo ven el dueño y el administrador. Elige el día y verás, en la zona horaria del negocio:
 
 - **Ventas:** cuántas, lo vendido, los descuentos, las anulaciones y devoluciones, y el neto. Con varias cajas, también por caja.
 - **Dinero que entró por medio de pago:** lo cobrado, menos el cambio y lo reembolsado.
@@ -285,11 +285,12 @@ En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
 | El cajero puede dar descuentos | No | Le muestra el campo de descuento en la caja |
 | Descuento máximo del cajero, en porcentaje | Vacío | Sobre el valor de la venta antes de descuentos. Vacío, sin tope. Sin conexión, un descuento mayor se acepta y queda por revisar |
 | Exigir el motivo de cada descuento | Sí | Para todos, también el dueño |
+| Zona horaria del negocio | America/Bogota | Qué es "hoy" en el resumen y en el plazo de devoluciones, y la hora de recibos y listados |
 | Permitir vender sin existencias | Sí | La venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión |
 | Exigir que el cajero escriba qué vendió | Sí | En productos con precio libre, como Varios |
 | Revisar las ventas de precio libre por encima de | Vacío | La venta se registra y queda por revisar. Vacío no revisa ninguna |
 | El cajero puede devolver productos | No | Le permite devolver sin el dueño. No le permite anular |
-| Plazo en días | 30 | Hasta cuántos días después de la venta puede devolver el cajero. 0 es solo el mismo día, en hora de Colombia |
+| Plazo en días | 30 | Hasta cuántos días después de la venta puede devolver el cajero. 0 es solo el mismo día, en la zona horaria del negocio |
 | Valor máximo por devolución | Vacío | Lo máximo que el cajero puede devolver de una vez. Vacío, sin límite |
 | Dejar por revisar cada devolución del cajero | Sí | El dueño la ve en **Ventas → Solo por revisar** |
 | Permitir cambios de producto | Sí | Muestra **Cambiar productos** en cada venta |

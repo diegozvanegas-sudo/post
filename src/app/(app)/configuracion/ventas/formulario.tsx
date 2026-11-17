@@ -5,6 +5,7 @@ import { CampoDinero } from "@/app/(app)/campo-dinero";
 import { Aviso } from "@/app/(app)/configuracion/aviso";
 import { configurarVentasAccion } from "@/app/acciones/caja";
 import { MEDIOS_PAGO, NOMBRE_MEDIO, textoPorcentaje } from "@/lib/calculo-venta";
+import { zonasDisponibles } from "@/lib/fechas";
 import type { ConfiguracionVentas } from "@/server/negocio/ventas";
 
 export function FormularioVentas({ configuracion }: { configuracion: ConfiguracionVentas }) {
@@ -167,6 +168,17 @@ export function FormularioVentas({ configuracion }: { configuracion: Configuraci
           Si lo nuevo vale menos, entregar la diferencia en efectivo
         </label>
         <p className="text-suave">Si lo desmarcas, lo nuevo debe valer al menos lo que devuelve el cliente.</p>
+      </fieldset>
+
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Zona horaria</legend>
+        <label className="block max-w-sm font-medium">
+          Zona horaria del negocio
+          <select name="zonaHoraria" defaultValue={v ? v.zonaHoraria : configuracion.zona_horaria} aria-describedby="ayuda-zona" className="campo">
+            {zonasDisponibles().map((z) => <option key={z} value={z}>{z}</option>)}
+          </select>
+        </label>
+        <p id="ayuda-zona" className="text-suave">Define qué es &quot;hoy&quot; en el resumen y en el plazo de devoluciones, y la hora de recibos y listados.</p>
       </fieldset>
 
       <Aviso estado={estado} />

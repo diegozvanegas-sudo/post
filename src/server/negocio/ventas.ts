@@ -21,7 +21,6 @@ import { registrarAuditoria } from "@/server/auditoria";
 import { conTenant, type Tx } from "@/server/db/pool";
 import { ErrorNegocio, ErrorPermiso } from "@/server/errores";
 import { exigir, POR_PAGINA } from "./catalogo";
-import { ZONA_HORARIA } from "./reportes";
 
 function validar<T>(schema: z.ZodType<T>, entrada: unknown) {
   const resultado = schema.safeParse(entrada);
@@ -329,7 +328,7 @@ async function reglasCajero(tx: Tx, tenantId: string, ventaId: string): Promise<
   const { rows } = await tx.query<{ cajero_devuelve: boolean; plazo: number; tope: string | null; revisar: boolean; en_plazo: boolean }>(
     `select t.cajero_devuelve, t.plazo_devolucion_cajero_dias as plazo, t.tope_devolucion_cajero as tope,
             t.revisar_devoluciones_cajero as revisar,
-            (v.vendida_en at time zone '${ZONA_HORARIA}')::date >= (now() at time zone '${ZONA_HORARIA}')::date - t.plazo_devolucion_cajero_dias as en_plazo
+            (v.vendida_en at time zone t.zona_horaria)::date >= (now() at time zone t.zona_horaria)::date - t.plazo_devolucion_cajero_dias as en_plazo
      from tenants t, ventas v where t.id = $1 and v.id = $2`,
     [tenantId, ventaId],
   );
@@ -835,12 +834,13 @@ export type ConfiguracionVentas = {
   cajero_descuenta: boolean;
   descuento_maximo_cajero: string | null;
   motivo_descuento_obligatorio: boolean;
+  zona_horaria: string;
 };
 
 const COLUMNAS_CONFIGURACION = `vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope,
   cajero_devuelve, plazo_devolucion_cajero_dias, tope_devolucion_cajero, revisar_devoluciones_cajero,
   permitir_cambios, cambio_devuelve_dinero, medios_pago, cierre_a_ciegas,
-  cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio`;
+  cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio, zona_horaria`;
 
 const dineroOpcional = (nombre: string) =>
   z.string().trim().transform((v) => v || null).pipe(campoDecimal(2, nombre).nullable()).optional();
@@ -891,6 +891,7 @@ const configuracionSchema = z.object({
     )
     .optional(),
   motivoDescuentoObligatorio: z.boolean().optional(),
+  zonaHoraria: z.string().trim().min(1, "Elige la zona horaria.").max(64).optional(),
 });
 
 /** Solo cambia lo que llega. */
@@ -901,6 +902,12 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
     if (tope && !esPositivo(tope)) throw new ErrorNegocio("El tope debe ser mayor que cero, o déjalo vacío.");
   }
   await conTenant(actor.tenantId, async (tx) => {
+    if (datos.zonaHoraria) {
+      const { rows: zona } = await tx.query<{ existe: boolean }>("select exists (select 1 from pg_timezone_names where name = $1) as existe", [
+        datos.zonaHoraria,
+      ]);
+      if (!zona[0].existe) throw new ErrorNegocio("Zona horaria no válida.");
+    }
     const { rows } = await tx.query<ConfiguracionVentas>(
       `update tenants set
          vender_sin_existencias = coalesce($2, vender_sin_existencias),
@@ -916,7 +923,8 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
          cierre_a_ciegas = coalesce($14, cierre_a_ciegas),
          cajero_descuenta = coalesce($15, cajero_descuenta),
          descuento_maximo_cajero = case when $16 then $17::numeric else descuento_maximo_cajero end,
-         motivo_descuento_obligatorio = coalesce($18, motivo_descuento_obligatorio)
+         motivo_descuento_obligatorio = coalesce($18, motivo_descuento_obligatorio),
+         zona_horaria = coalesce($19, zona_horaria)
        where id = $1 returning ${COLUMNAS_CONFIGURACION}`,
       [
         actor.tenantId,
@@ -937,6 +945,7 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
         datos.descuentoMaximoCajero !== undefined,
         datos.descuentoMaximoCajero ?? null,
         datos.motivoDescuentoObligatorio ?? null,
+        datos.zonaHoraria ?? null,
       ],
     );
     await registrarAuditoria(tx, {
