@@ -94,4 +94,4 @@ Todas las respuestas llevan una política de contenido (`Content-Security-Policy
 - No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
 - Reemplazar `'unsafe-inline'` en los scripts de la política de contenido por un nonce por petición. Requiere un middleware y que las páginas se rendericen siempre en el servidor.
 - Confirmar que el proxy de producción agrega la IP real al final de `x-forwarded-for`. Si no, el límite por IP no protege.
-- Definir respaldos y su restauración, y una política de retención de datos personales conforme a la ley colombiana.
+- Programar los respaldos en el servidor real y probar allí su restauración. En la base local ya se probaron (2026-11-02, ver [DESPLIEGUE.md](DESPLIEGUE.md)). Falta también una política de retención de datos personales conforme a la ley colombiana.

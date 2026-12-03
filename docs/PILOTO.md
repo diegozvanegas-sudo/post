@@ -15,12 +15,13 @@ El objetivo es cumplir el criterio de cierre de la etapa 3: una tienda opera un 
 
 ## Preparar (unos días antes)
 
-1. Crea tu administrador y entra a `/plataforma`.
+1. Agrega `POS_CLAVE_DOBLE_FACTOR` al `.env` (ver [DESPLIEGUE.md](DESPLIEGUE.md)), crea tu administrador y entra a `/plataforma`. La primera vez activas el doble factor con una app en tu celular; guarda los códigos de respaldo.
 2. Crea el negocio y entrégale al dueño su contraseña temporal por un medio seguro.
 3. Con el dueño: crea un usuario cajero y configura el encabezado y el pie del recibo en **Marca**.
 4. Carga los productos con **Productos → Importar**, usando la plantilla.
 5. Cuenta el inventario y regístralo con ajustes de entrada. Si no alcanzas, empieza por los productos que más se venden. Lo que no se cargue saldrá como **Sin existencias**, y sus ventas quedarán por revisar.
 6. Decide en **Ventas → Configurar ventas** si se permite vender sin existencias. Para el piloto, déjalo permitido.
+7. Si la tienda vende por peso, revisa antes con el dueño qué hacer con los centavos (por ejemplo, $ 6.293,70): el sistema los cobra exactos, pero en efectivo no se pueden entregar. Ver [CASOS_REALES.md](CASOS_REALES.md).
 
 ## Ensayar (el día anterior, en el equipo de la tienda)
 
