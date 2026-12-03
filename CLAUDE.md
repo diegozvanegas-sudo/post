@@ -14,3 +14,4 @@ Lee `SUPERPROMPT.md` y `docs/ESTADO_PROYECTO.md` antes de cada tarea. Lee el res
 - No digas que algo funciona sin haberlo probado.
 - Actualiza `docs/ESTADO_PROYECTO.md` tras cada tarea importante.
 - Responde en español claro.
+- En modo producción, `/plataforma` exige `POS_CLAVE_DOBLE_FACTOR` en `.env`. Los recorridos de Chrome se corren con `npm run test:navegador`, `test:casos`, `test:etapas` y `test:minimercado`, después de `npm run build`.
