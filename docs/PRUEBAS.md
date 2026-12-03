@@ -11,35 +11,35 @@ npm run lint
 npm run build
 npm run test:navegador
 npm run test:casos
+npm run test:etapas
+npm run test:minimercado
 ```
 
 `npm test` borra y vuelve a crear la base `pos_test`, y se niega a correr sobre otra base. No toca los datos de `pos`.
 
-## Últimos resultados (2026-11-02)
+## Últimos resultados (2026-12-03)
 
 | Verificación | Resultado |
 |---|---|
-| `npm test` | 178 de 178 superadas |
+| `npm test` | 251 de 251 superadas |
 | `npm run typecheck` | Sin errores |
 | `npm run lint` | Sin errores ni advertencias |
-| `npm run build` | Compila |
-| Recorrido en Chrome real, sin ventana: etapa 1 | Sin fallos, con los puntos de miles |
-| Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, con los puntos de miles. Se cambió la comprobación que esperaba rechazar `1.500` en el formulario |
-| Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
-| Recorrido en Chrome real, sin ventana: caja | 60 de 60 comprobaciones superadas |
-| Etapas 1 y 2 y plataforma en Chrome real, sin ventana | 59 de 59 comprobaciones superadas |
-| Día completo de una tienda de accesorios en Chrome real, sin ventana | 24 casos y 52 comprobaciones superadas, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
-| Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas |
+| `npm run build` | Compila, sin avisos de seguridad |
+| Caja en Chrome real, sin ventana (`test:navegador`) | 60 de 60 comprobaciones |
+| Etapas 1 y 2 y plataforma, con doble factor y límite por IP (`test:etapas`) | 17 casos y 65 comprobaciones |
+| Día completo de una tienda de accesorios (`test:casos`) | 24 casos y 52 comprobaciones, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
+| Día completo de un minimercado con dos cajas y productos por peso (`test:minimercado`) | 15 casos y 38 comprobaciones. Ver [CASOS_REALES.md](CASOS_REALES.md#casos-reales-un-día-en-un-minimercado-de-barrio) |
+| Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas (2026-11-02) |
 
 ## Pruebas automatizadas
 
 | Archivo | Qué cubre |
 |---|---|
 | [tests/aislamiento.test.ts](../tests/aislamiento.test.ts) | Rol sin privilegios, políticas en toda tabla con `tenant_id`, lectura, escritura y referencias entre negocios, auditoría inmutable |
-| [tests/sesiones.test.ts](../tests/sesiones.test.ts) | Entrada, rechazo, entrada por otro negocio, bloqueo, vencimiento, cierre, usuarios y negocios desactivados |
+| [tests/sesiones.test.ts](../tests/sesiones.test.ts) | Entrada, rechazo, entrada por otro negocio, bloqueo, vencimiento, cierre, usuarios y negocios desactivados, limpieza de sesiones vencidas y límite por IP |
 | [tests/negocio.test.ts](../tests/negocio.test.ts) | Creación de negocios, marca, contraste, intentos de inyección, permisos, usuarios, contraseña inicial y auditoría |
 | [tests/catalogo.test.ts](../tests/catalogo.test.ts) | Decimales exactos, CSV, productos, variantes, permisos y costos, movimientos, salidas simultáneas, reintentos e importación todo o nada |
-| [tests/plataforma.test.ts](../tests/plataforma.test.ts) | Separación entre roles y sesiones, creación todo o nada, desactivación inmediata, contraseña temporal y cambio de contraseña |
+| [tests/plataforma.test.ts](../tests/plataforma.test.ts) | Separación entre roles y sesiones, creación todo o nada, desactivación inmediata, contraseña temporal y cambio de contraseña. Doble factor: vectores del RFC 6238, tolerancia, código reusado, códigos de respaldo de un uso, bloqueo, IP, restablecimiento y secreto cifrado |
 | [tests/ventas.test.ts](../tests/ventas.test.ts) | Cálculo exacto, reintentos y envíos simultáneos, último producto, en línea contra sin conexión, consecutivos, anulación y devolución por partes, cierre de caja por medio de pago, resumen del día y ganancia, precio libre y Varios, devoluciones del cajero con plazo y tope, cambios de producto todo o nada, medios de pago y cierre configurables, descuentos del cajero con tope exacto, zona horaria del negocio, permisos, aislamiento e inmutabilidad en la base |
 
 ## Recorrido de la caja
@@ -50,7 +50,7 @@ Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja
 
 ## Recorrido en navegador
 
-Está en [tests/navegador/etapas.mjs](../tests/navegador/etapas.mjs) y se ejecuta con `npm run build` y luego `npm run test:etapas`, con una base temporal que se borra al terminar. Usa dos negocios de perfiles distintos y un administrador de plataforma. Son 16 casos y 59 comprobaciones. Comprueba, en la etapa 1:
+Está en [tests/navegador/etapas.mjs](../tests/navegador/etapas.mjs) y se ejecuta con `npm run build` y luego `npm run test:etapas`, con una base temporal que se borra al terminar. Usa dos negocios de perfiles distintos y un administrador de plataforma. Son 17 casos y 65 comprobaciones. La plataforma entra con doble factor: la prueba calcula los códigos con una implementación propia, en [tests/navegador/plataforma.mjs](../tests/navegador/plataforma.mjs), para comprobar la del servidor. Comprueba, en la etapa 1:
 
 - Redirección sin sesión y negocio inexistente.
 - Dos negocios con color, tipografía y tema distintos, sin ver datos del otro.
@@ -93,8 +93,10 @@ Al llevar el recorrido al repositorio, el 2026-11-16, la prueba encontró que es
 - Carga real de un logo.
 - Lector de códigos de barras e impresora físicos. El lector se simuló escribiendo el código y Enter, y la impresión con el modo de impresión de Chrome y un PDF de 80 mm.
 - Un día de operación real en una tienda.
+- El doble factor con una app real en un celular. Los códigos se calcularon en la prueba con el mismo estándar.
+- El límite por IP detrás de un proxy real.
 - Instalar la aplicación como PWA en un equipo. El archivo existe, pero no se probó la instalación.
-- Dos equipos reales vendiendo en una misma caja.
+- Dos equipos reales vendiendo en una misma caja. Dos navegadores en dos cajas distintas sí se probaron en el minimercado.
 - Catálogos grandes en la caja: se descargan completos al dispositivo.
 - Un CSV guardado directamente desde Excel. Se probaron el formato de la plantilla y la lectura de Windows-1252, pero no un archivo real de Excel.
 - Archivos cercanos al límite de 1 MB o 5.000 filas.

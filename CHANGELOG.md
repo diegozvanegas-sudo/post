@@ -1,5 +1,12 @@
 # Cambios
 
+## 2026-12-03 — Día real de un minimercado
+
+**Añadido**
+
+- `npm run test:minimercado`: recorre en Chrome un día con dos cajas a la vez, productos por peso, IVA de 0 %, 5 % y 19 %, corte de internet, devolución por peso, anulación, dos cierres y el resumen. También captura el recibo en pantalla, en modo de impresión y en PDF de 80 mm.
+- Los hallazgos, sin corregir todavía, están en `docs/CASOS_REALES.md`: centavos en efectivo, dinero mostrado sin el cero final y la unidad que falta en el recibo.
+
 ## 2026-12-03 — Doble factor para los administradores de plataforma
 
 **Añadido**

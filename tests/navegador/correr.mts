@@ -23,14 +23,15 @@ const raiz = process.cwd();
 const POS_CLAVE_DOBLE_FACTOR = process.env.POS_CLAVE_DOBLE_FACTOR || randomBytes(32).toString("base64");
 const env = { ...process.env, ...urls, POS_CLAVE_DOBLE_FACTOR, SALIDA: path.join(salida, "caja.json"), RAIZ: raiz };
 // Sin argumento recorre la caja; con "casos", un día completo de una tienda de accesorios;
-// con "etapas", las etapas 1 y 2 y la administración de plataforma.
+// con "etapas", las etapas 1 y 2 y la administración de plataforma; con "minimercado", un día con dos cajas y productos por peso.
 const RECORRIDOS: Record<string, { script: string; preparar: string }> = {
   caja: { script: "tests/navegador/caja.mjs", preparar: "tests/navegador/preparar.mts" },
   casos: { script: "tests/navegador/casos-reales.mjs", preparar: "tests/navegador/preparar-accesorios.mts" },
   etapas: { script: "tests/navegador/etapas.mjs", preparar: "tests/navegador/preparar-etapas.mts" },
+  minimercado: { script: "tests/navegador/minimercado.mjs", preparar: "tests/navegador/preparar-minimercado.mts" },
 };
 const elegido = RECORRIDOS[process.argv[2] ?? "caja"];
-if (!elegido) throw new Error(`Recorrido desconocido: ${process.argv[2]}. Usa caja, casos o etapas.`);
+if (!elegido) throw new Error(`Recorrido desconocido: ${process.argv[2]}. Usa caja, casos, etapas o minimercado.`);
 const script = path.join(raiz, elegido.script);
 const preparar = elegido.preparar;
 

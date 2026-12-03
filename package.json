@@ -16,6 +16,7 @@
     "test:navegador": "tsx --env-file=.env tests/navegador/correr.mts",
     "test:casos": "tsx --env-file=.env tests/navegador/correr.mts casos",
     "test:etapas": "tsx --env-file=.env tests/navegador/correr.mts etapas",
+    "test:minimercado": "tsx --env-file=.env tests/navegador/correr.mts minimercado",
     "typecheck": "tsc --noEmit",
     "sesiones:limpiar": "tsx --env-file=.env scripts/limpiar-sesiones.mts",
     "plataforma:restablecer-doble-factor": "tsx --env-file=.env scripts/restablecer-doble-factor.mts",

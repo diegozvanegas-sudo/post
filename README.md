@@ -60,6 +60,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm run test:navegador` | Recorre la caja en Chrome con una base temporal. Requiere `npm run build` |
 | `npm run test:casos` | Simula un día completo de una tienda de accesorios en Chrome. Requiere `npm run build` |
 | `npm run test:etapas` | Recorre las etapas 1 y 2 y la administración de plataforma en Chrome. Requiere `npm run build` |
+| `npm run test:minimercado` | Recorre en Chrome un día de un minimercado con dos cajas, productos por peso y corte de internet. Requiere `npm run build` |
 | `npm run typecheck` / `npm run lint` | Revisan tipos y estilo del código |
 
 ## Documentación

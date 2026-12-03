@@ -81,3 +81,49 @@ La última columna es el efectivo que debería haber en la caja después de cada
 ## Qué no cubre esta prueba
 
 Lector e impresora físicos, un cajero real con clientes esperando, varias horas de uso, varios equipos en una red real, y si la tienda está obligada a facturar electrónicamente.
+
+---
+
+# Casos reales: un día en un minimercado de barrio
+
+Se ejecuta con `npm run build` y luego `npm run test:minimercado`, sobre una base temporal. Es un minimercado con dos cajas abiertas al mismo tiempo, productos por peso, tres tarifas de IVA (0 %, 5 % y 19 %) y un corte de internet. Cada valor esperado se calculó a mano, en centavos.
+
+**Resultado (2026-12-03):** 15 casos y 38 comprobaciones sin fallos, en Chrome. Fue con datos de prueba, no en una tienda real. Luis trabaja con la pantalla de un celular (390 px).
+
+## Antes de empezar
+
+- Catálogo: queso campesino ($ 18.900/kg, sin IVA), tomate ($ 4.000/kg, sin IVA), arroz ($ 2.900, IVA 5 %), gaseosa ($ 2.500, IVA 19 %), pan tajado ($ 6.200, IVA 19 %), huevos ($ 16.500, sin IVA) y leche ($ 4.300, IVA 5 %).
+- Ana abre la **Caja 1** con $ 100.000 y Luis la **Caja 2** con $ 50.000. La segunda caja se crea directo en la base, porque aún no hay pantalla para crear cajas.
+
+## Los casos
+
+| # | Situación | Esperado |
+|---|---|---|
+| 1 | Abren las dos cajas al tiempo | Dos turnos abiertos. La caja cabe en 390 px |
+| 2 | 0,750 kg de queso y dos gaseosas por código de barras, con billete de $ 20.000 | $ 14.175 + $ 5.000 = $ 19.175, cambio $ 825, IVA $ 798,32 |
+| 3 | 1,235 kg de tomate y 3 arroces; $ 10.000 en efectivo y $ 3.640 por transferencia | $ 4.940 + $ 8.700 = $ 13.640, IVA del 5 % $ 414,29 |
+| 4 | 0,333 kg de queso, con $ 6.300 | $ 6.293,70 y cambio $ 6,30. Ver hallazgos |
+| 5 | Luis: pan buscado por nombre y huevos, con tarjeta | $ 22.700 por datáfono |
+| 6 | Doble clic en Cobrar | Una sola venta |
+| 7 | Las dos cajas cobran en el mismo instante | Dos ventas, cada una con la serie de su caja (C1 y C2) |
+| 8 | Se va el internet después de agregar el tomate; se cobran dos ventas sin conexión | Recibos C1-4 y C1-5; al volver, suben exactamente 2 ventas y conservan su número |
+| 9 | Devolución de 0,250 kg del queso del caso 2 | Se devuelven $ 4.725, de la Caja 1 |
+| 10 | Bolsa de hielo como **Varios** | $ 3.000, y el recibo dice qué se vendió |
+| 11 | La dueña anula la leche del caso 6 | $ 4.300 salen de la Caja 2 y la leche vuelve al inventario |
+| 12 | Cierre de la Caja 1 con $ 1.000 de más | Esperado $ 143.643,70; solo se señala el sobrante |
+| 13 | Cierre de la Caja 2 con $ 500 de menos | Esperado $ 52.500; solo se señala el faltante |
+| 14 | Resumen del día | Vendido $ 81.508,70, devuelto $ 9.025, neto $ 72.483,70 |
+| 15 | Existencias al final | Queso 4,167 kg, tomate 18,265 kg, arroz 36, gaseosa 19, pan 9, huevos 5 y leche 12 |
+
+## Lo que la prueba encontró
+
+Nada se corrigió todavía: son decisiones de dinero y del recibo que necesitan aprobación.
+
+1. **Centavos en efectivo.** Un peso como 0,333 kg deja totales con centavos ($ 6.293,70). En Colombia no circulan monedas de centavos, así que el cajero no puede entregar $ 6,30, y el cierre espera centavos que nadie puede contar. Opciones: redondear el total en efectivo a los $ 50 o $ 100 más cercanos, o redondear el valor de cada línea por peso al peso entero. Conviene decidirlo con el contador.
+2. **Los centavos se muestran sin el cero final:** $ 6.293,7 en lugar de $ 6.293,70, en la caja, el recibo, el cierre y el resumen. Es a propósito en el código, pero en un recibo se lee como un error.
+3. **El recibo no dice la unidad:** muestra "0,75 × $ 18.900" en lugar de "0,75 kg × $ 18.900/kg". En la pantalla de la caja sí aparece "/ kg".
+4. **La hora del recibo se parte en dos líneas** en papel angosto ("12:58:27" y "p. m." abajo).
+5. **Crear una segunda caja** todavía requiere tocar la base. Ya estaba en la deuda conocida.
+
+Funcionó como se esperaba: el cálculo por peso con tres decimales, el IVA por tarifa y por línea, el pago mixto, la tarjeta, el doble clic, las dos cajas a la vez, la venta sin internet sin duplicados, la devolución parcial por peso, la anulación en la caja correcta, los dos cierres y el resumen.
+

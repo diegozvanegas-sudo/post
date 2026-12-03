@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Actualizado:** 2026-11-16
+**Actualizado:** 2026-12-03
 
 **Etapa actual:** 3 construida y probada. Falta el criterio de cierre: que una tienda piloto opere un día completo y su caja cuadre.
 
@@ -28,6 +28,7 @@
 - Producto **Varios** y precio libre en cualquier producto, con descripción obligatoria y tope de revisión configurables.
 - Devoluciones del cajero cuando el dueño lo activa, con plazo, valor máximo y revisión configurables.
 - Cambio de producto en un solo paso desde la venta, con la diferencia cobrada o entregada en efectivo.
+- Seguridad de ingreso: límite por dirección IP además del límite por cuenta, borrado periódico de sesiones vencidas y doble factor obligatorio para los administradores de plataforma.
 - Configuración de ventas en `/configuracion/ventas`: medios de pago, cierre a ciegas, descuentos, zona horaria, existencias, precio libre, devoluciones del cajero y cambios.
 
 ## Entorno
@@ -42,7 +43,8 @@
 
 1. Confirmar con un contador los requisitos de facturación electrónica en Colombia. La etapa 3 se hizo genérica por decisión del dueño: el recibo no es factura electrónica, el IVA se redondea por línea y la numeración puede tener saltos. Son provisionales.
 2. Confirmar con el contador si el costo del catálogo se escribe sin IVA. La ganancia del resumen lo supone.
-3. Definir el modelo comercial. Hay una propuesta sin aprobar en [PLAN_COMERCIAL.md](PLAN_COMERCIAL.md).
+3. Decidir cómo se manejan los centavos que dejan los productos por peso ($ 6.293,70), porque en efectivo no se pueden entregar. Ver los hallazgos del minimercado en [CASOS_REALES.md](CASOS_REALES.md).
+4. Definir el modelo comercial. Hay una propuesta sin aprobar en [PLAN_COMERCIAL.md](PLAN_COMERCIAL.md).
 
 **Límites de la etapa 3**
 
@@ -69,6 +71,13 @@
 
 **Lo que falta para una tienda real, según [CASOS_REALES.md](CASOS_REALES.md)**
 
+- Centavos en efectivo con productos por peso, y el dinero mostrado sin el cero final ($ 6.293,7).
+- El recibo no dice la unidad de los productos por peso ("0,75 × $ 18.900" en lugar de "0,75 kg").
+- Garantías: no se guarda a quién se le vendió ni el vencimiento. El cliente debe traer el recibo.
+- Nequi y Daviplata entran juntos como Transferencia.
+- Con muchos modelos parecidos sin código de barras, buscar por nombre es más lento. No se probó con un cajero real.
+- Una segunda caja todavía se crea en la base, no desde una pantalla.
+
 
 ## Problemas conocidos
 
@@ -80,4 +89,6 @@
 
 Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un contador las reglas provisionales. Publicar según [DESPLIEGUE.md](DESPLIEGUE.md) solo si va a vender más de un equipo.
 
-Última verificación (2026-11-16): 232 de 232 pruebas automatizadas, tipos y lint sin errores, compilación correcta, 60 de 60 comprobaciones de la caja en Chrome, 52 de 52 en el día de la tienda de accesorios y 58 de 58 en las etapas 1 y 2 y plataforma. Respaldo y restauración probados en la base local. El recorrido de la caja corre desde el repositorio con `npm run test:navegador`.
+Antes de usar `/plataforma` con `npm start`, agrega `POS_CLAVE_DOBLE_FACTOR` al `.env` (ver [DESPLIEGUE.md](DESPLIEGUE.md)). Sin ella, la plataforma no deja entrar en modo producción.
+
+Última verificación (2026-12-03): 251 de 251 pruebas automatizadas, tipos y lint sin errores y compilación correcta. En Chrome: 60 de 60 comprobaciones de la caja, 52 de 52 en el día de la tienda de accesorios, 65 de 65 en las etapas 1 y 2 y plataforma, y 38 de 38 en el día del minimercado. Respaldo y restauración probados en la base local (2026-11-02).
