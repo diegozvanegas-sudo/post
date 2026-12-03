@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-12-03 — Ajuste de inventario con el filtro de existencias bajas
+
+**Corregido**
+
+- En **Inventario → Solo existencias bajas**, si un ajuste sacaba al producto de las bajas, el formulario y su mensaje desaparecían. Ahora siguen a la vista y la lista sigue filtrada.
+
 ## 2026-11-16 — Recorrido de las etapas 1 y 2 en el repositorio
 
 **Añadido**

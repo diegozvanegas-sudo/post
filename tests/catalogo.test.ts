@@ -11,6 +11,7 @@ import {
   crearProducto,
   crearVariante,
   listarCatalogo,
+  obtenerVarianteInventario,
   listarImpuestos,
   obtenerProducto,
 } from "@/server/negocio/catalogo";
@@ -344,6 +345,17 @@ describe("inventario", () => {
     await registrarAjuste(e.dueno, ajuste(e, normal.varianteId, "entrada", "10"));
     const { filas } = await listarCatalogo(e.dueno, { soloBajos: true });
     expect(filas.map((f) => f.variante_id)).toEqual([bajo.varianteId]);
+  });
+
+  it("encuentra la variante que se ajusta aunque ya no esté entre las bajas, solo en su negocio", async () => {
+    const e = await escenario();
+    const { varianteId } = (await crearProducto(e.dueno, producto(e, { stockMinimo: "5" })))!;
+    await registrarAjuste(e.dueno, ajuste(e, varianteId, "entrada", "10"));
+    expect((await listarCatalogo(e.dueno, { soloBajos: true })).filas.map((f) => f.variante_id)).not.toContain(varianteId);
+    expect((await obtenerVarianteInventario(e.dueno, varianteId))?.variante_id).toBe(varianteId);
+    const otro = await escenario();
+    expect(await obtenerVarianteInventario(otro.dueno, varianteId)).toBeNull();
+    expect(await obtenerVarianteInventario(e.dueno, "no-es-un-id")).toBeNull();
   });
 
   it("la vista de existencias también respeta el aislamiento", async () => {

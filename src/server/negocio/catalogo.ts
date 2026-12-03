@@ -350,6 +350,21 @@ export async function listarCatalogo(
   };
 }
 
+/** Variante que se está ajustando en Inventario, aunque el filtro activo ya no la muestre en la lista. */
+export async function obtenerVarianteInventario(actor: Actor, id: string) {
+  exigir(actor, "inventario:ver");
+  if (!z.uuid().safeParse(id).success) return null;
+  const { rows } = await conTenant(actor.tenantId, (tx) =>
+    tx.query<Pick<FilaCatalogo, "variante_id" | "producto" | "variante">>(
+      `select v.id as variante_id, p.nombre as producto, v.nombre as variante
+       from variantes v join productos p on p.id = v.producto_id
+       where v.id = $1 and p.activo and v.activo and p.controla_inventario`,
+      [id],
+    ),
+  );
+  return rows[0] ?? null;
+}
+
 export async function obtenerProducto(actor: Actor, id: string) {
   exigir(actor, "catalogo:ver");
   if (!z.uuid().safeParse(id).success) return null;

@@ -27,7 +27,7 @@ npm run test:casos
 | Recorrido en Chrome real, sin ventana: etapa 2 | Sin fallos, con los puntos de miles. Se cambió la comprobación que esperaba rechazar `1.500` en el formulario |
 | Recorrido en Chrome real, sin ventana: plataforma | 28 de 28 el 2026-11-01; no repetido tras la etapa 3 |
 | Recorrido en Chrome real, sin ventana: caja | 60 de 60 comprobaciones superadas |
-| Etapas 1 y 2 y plataforma en Chrome real, sin ventana | 58 de 58 comprobaciones superadas, cuatro veces seguidas |
+| Etapas 1 y 2 y plataforma en Chrome real, sin ventana | 59 de 59 comprobaciones superadas |
 | Día completo de una tienda de accesorios en Chrome real, sin ventana | 24 casos y 52 comprobaciones superadas, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
 | Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas |
 
@@ -50,7 +50,7 @@ Apaga el servidor de verdad para comprobar la venta sin conexión: abrir la caja
 
 ## Recorrido en navegador
 
-Está en [tests/navegador/etapas.mjs](../tests/navegador/etapas.mjs) y se ejecuta con `npm run build` y luego `npm run test:etapas`, con una base temporal que se borra al terminar. Usa dos negocios de perfiles distintos y un administrador de plataforma. Son 16 casos y 58 comprobaciones. Comprueba, en la etapa 1:
+Está en [tests/navegador/etapas.mjs](../tests/navegador/etapas.mjs) y se ejecuta con `npm run build` y luego `npm run test:etapas`, con una base temporal que se borra al terminar. Usa dos negocios de perfiles distintos y un administrador de plataforma. Son 16 casos y 59 comprobaciones. Comprueba, en la etapa 1:
 
 - Redirección sin sesión y negocio inexistente.
 - Dos negocios con color, tipografía y tema distintos, sin ver datos del otro.

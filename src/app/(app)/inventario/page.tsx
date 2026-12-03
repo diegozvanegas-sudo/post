@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { formatearCantidad } from "@/lib/decimal";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
-import { listarCatalogo } from "@/server/negocio/catalogo";
+import { listarCatalogo, obtenerVarianteInventario } from "@/server/negocio/catalogo";
 import { obtenerEstructura } from "@/server/negocio/estructura";
 import { FormularioAjuste } from "./formulario";
 
@@ -20,7 +20,9 @@ export default async function PaginaInventario({ searchParams }: Props) {
   const inventariables = filas;
   const { bodegas } = await obtenerEstructura(contexto);
   const enlace = (n: number) => `/inventario?q=${encodeURIComponent(q)}&pagina=${n}${soloBajos ? "&bajos=1" : ""}`;
-  const elegida = inventariables.find((f) => f.variante_id === variante);
+  // Si un ajuste saca la variante del filtro, el formulario y su mensaje siguen a la vista.
+  const elegida =
+    inventariables.find((f) => f.variante_id === variante) ?? (variante ? await obtenerVarianteInventario(contexto, variante) : null);
 
   return (
     <>

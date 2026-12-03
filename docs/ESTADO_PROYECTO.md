@@ -62,7 +62,6 @@
 - Pantallas para crear sucursales, bodegas y cajas, ajustar funciones y consultar la auditoría.
 - Subdominios por negocio y carga de logos.
 - Traslados entre bodegas y actualización de productos por importación.
-- En **Inventario → Solo existencias bajas**, si un ajuste saca al producto de las bajas, el formulario y su mensaje desaparecen de la lista filtrada. El ajuste sí queda.
 - Fotos de productos.
 - Doble factor y restablecimiento de contraseña para administradores de plataforma.
 - Pantalla para consultar la auditoría de plataforma.

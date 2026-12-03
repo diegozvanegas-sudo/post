@@ -232,7 +232,6 @@ await caso("12. Inventario: existencias bajas, salida sin existencias, entrada e
   await t.goto(`${BASE}/inventario?bajos=1`);
   ok((await texto(t)).includes("Arroz"), "Arroz, con 3 y mínimo 5, aparece en existencias bajas");
   ok(!(await texto(t)).includes("Panela"), "Panela, con 10 y mínimo 2, no aparece");
-  await t.goto(`${BASE}/inventario`);
   await t.getByRole("link", { name: "Ajustar Arroz" }).click();
   await t.getByLabel("Tipo").selectOption("salida");
   await t.getByLabel("Cantidad").fill("100");
@@ -245,6 +244,7 @@ await caso("12. Inventario: existencias bajas, salida sin existencias, entrada e
   await t.getByLabel("Motivo").fill("Compra de prueba");
   await t.getByRole("button", { name: "Registrar movimiento" }).click();
   await t.getByText("Movimiento registrado.").waitFor();
+  ok(!(await t.locator("main table").allInnerTexts()).join(" ").includes("Arroz"), "con el filtro activo, Arroz sale de la lista y el formulario sigue con su mensaje");
   await t.goto(`${BASE}/inventario?bajos=1`);
   ok(!(await texto(t)).includes("Arroz"), "con 7 ya no está entre las bajas");
   await t.goto(`${BASE}/inventario/movimientos`);
