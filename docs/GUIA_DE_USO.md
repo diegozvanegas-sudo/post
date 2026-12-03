@@ -306,6 +306,7 @@ En **Ventas → Configurar ventas**, el dueño y el administrador ajustan:
 | Descuento máximo del cajero, en porcentaje | Vacío | Sobre el valor de la venta antes de descuentos. Vacío, sin tope. Sin conexión, un descuento mayor se acepta y queda por revisar |
 | Exigir el motivo de cada descuento | Sí | Para todos, también el dueño |
 | Zona horaria del negocio | America/Bogota | Qué es "hoy" en el resumen y en el plazo de devoluciones, y la hora de recibos y listados |
+| Redondeo de productos por peso | Hacia abajo, a $ 50 | En cantidades con decimales (0,333 kg), el valor baja al múltiplo para no cobrar centavos: $ 6.293,70 se cobran $ 6.250. Las cantidades enteras no cambian. También puede ser a $ 100, al peso o sin redondeo |
 | Permitir vender sin existencias | Sí | La venta se registra y queda por revisar. Si lo desactivas, la caja la rechaza cuando hay conexión |
 | Exigir que el cajero escriba qué vendió | Sí | En productos con precio libre, como Varios |
 | Revisar las ventas de precio libre por encima de | Vacío | La venta se registra y queda por revisar. Vacío no revisa ninguna |

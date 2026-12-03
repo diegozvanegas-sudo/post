@@ -1157,6 +1157,23 @@ describe("redondeo de productos por peso", () => {
     expect(calcularDevolucionLinea(vendida, { cantidad: "0", total: "0", impuesto: "0" }, "0.250").total).toBe("4716.67");
   });
 
+  it("el dueño lo configura, viaja a la caja, queda en la auditoría y el cajero no puede cambiarlo", async () => {
+    const e = await escenario();
+    expect((await obtenerConfiguracionVentas(e.dueno)).redondeo_fraccion).toBe(50);
+    expect((await obtenerDatosCaja(e.cajero)).ajustes.redondeoFraccion).toBe(50);
+    await guardarConfiguracionVentas(e.dueno, { redondeoFraccion: "100" });
+    expect((await obtenerDatosCaja(e.cajero)).ajustes.redondeoFraccion).toBe(100);
+    await guardarConfiguracionVentas(e.dueno, { redondeoFraccion: "0" });
+    expect((await obtenerConfiguracionVentas(e.dueno)).redondeo_fraccion).toBe(0);
+    await expect(guardarConfiguracionVentas(e.dueno, { redondeoFraccion: "7" })).rejects.toThrow(/redondeo de la lista/);
+    await expect(guardarConfiguracionVentas(e.cajero, { redondeoFraccion: "50" })).rejects.toThrow();
+    await expect(conTenant(e.tenantId, (tx) => tx.query("update tenants set redondeo_fraccion = 7 where id = $1", [e.tenantId]))).rejects.toThrow(/check/);
+    const { rows } = await conTenant(e.tenantId, (tx) =>
+      tx.query("select detalle->>'redondeo_fraccion' as r from auditoria where accion = 'ventas.configuradas' order by creado_en"),
+    );
+    expect(rows.map((f) => f.r)).toEqual(["100", "0"]);
+  });
+
   const fraccionada = (e: Awaited<ReturnType<typeof escenario>>, cambios: Record<string, unknown> = {}) =>
     e.venta({ lineas: [{ varianteId: e.varianteId, cantidad: "0.500", precio: "1190", descuento: "0", tasa: "19" }], ...cambios });
 

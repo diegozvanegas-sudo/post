@@ -171,6 +171,28 @@ export function FormularioVentas({ configuracion }: { configuracion: Configuraci
       </fieldset>
 
       <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">Productos por peso</legend>
+        <label className="block max-w-sm font-medium">
+          Redondeo de productos por peso
+          <select
+            name="redondeoFraccion"
+            defaultValue={v ? v.redondeoFraccion : String(configuracion.redondeo_fraccion)}
+            aria-describedby="ayuda-redondeo"
+            className="campo"
+          >
+            <option value="50">Hacia abajo, a $ 50</option>
+            <option value="100">Hacia abajo, a $ 100</option>
+            <option value="1">Hacia abajo, al peso</option>
+            <option value="0">Sin redondeo (cobra centavos)</option>
+          </select>
+        </label>
+        <p id="ayuda-redondeo" className="text-suave">
+          Con cantidades como 0,333 kg el valor puede quedar con centavos, que no se pueden dar de cambio. Se redondea a favor del
+          cliente: 0,333 kg a $ 18.900 son $ 6.293,70 y se cobran $ 6.250. Las cantidades enteras no cambian.
+        </p>
+      </fieldset>
+
+      <fieldset className="space-y-3">
         <legend className="text-lg font-semibold">Zona horaria</legend>
         <label className="block max-w-sm font-medium">
           Zona horaria del negocio

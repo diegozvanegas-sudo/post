@@ -889,12 +889,13 @@ export type ConfiguracionVentas = {
   descuento_maximo_cajero: string | null;
   motivo_descuento_obligatorio: boolean;
   zona_horaria: string;
+  redondeo_fraccion: number;
 };
 
 const COLUMNAS_CONFIGURACION = `vender_sin_existencias, precio_libre_nota_obligatoria, precio_libre_tope,
   cajero_devuelve, plazo_devolucion_cajero_dias, tope_devolucion_cajero, revisar_devoluciones_cajero,
   permitir_cambios, cambio_devuelve_dinero, medios_pago, cierre_a_ciegas,
-  cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio, zona_horaria`;
+  cajero_descuenta, descuento_maximo_cajero, motivo_descuento_obligatorio, zona_horaria, redondeo_fraccion`;
 
 const dineroOpcional = (nombre: string) =>
   z.string().trim().transform((v) => v || null).pipe(campoDecimal(2, nombre).nullable()).optional();
@@ -946,6 +947,12 @@ const configuracionSchema = z.object({
     .optional(),
   motivoDescuentoObligatorio: z.boolean().optional(),
   zonaHoraria: z.string().trim().min(1, "Elige la zona horaria.").max(64).optional(),
+  redondeoFraccion: z
+    .string()
+    .trim()
+    .transform(Number)
+    .refine((v) => (REDONDEOS_FRACCION as readonly number[]).includes(v), "Elige un redondeo de la lista.")
+    .optional(),
 });
 
 /** Solo cambia lo que llega. */
@@ -978,7 +985,8 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
          cajero_descuenta = coalesce($15, cajero_descuenta),
          descuento_maximo_cajero = case when $16 then $17::numeric else descuento_maximo_cajero end,
          motivo_descuento_obligatorio = coalesce($18, motivo_descuento_obligatorio),
-         zona_horaria = coalesce($19, zona_horaria)
+         zona_horaria = coalesce($19, zona_horaria),
+         redondeo_fraccion = coalesce($20, redondeo_fraccion)
        where id = $1 returning ${COLUMNAS_CONFIGURACION}`,
       [
         actor.tenantId,
@@ -1000,6 +1008,7 @@ export async function guardarConfiguracionVentas(actor: Actor, entrada: unknown)
         datos.descuentoMaximoCajero ?? null,
         datos.motivoDescuentoObligatorio ?? null,
         datos.zonaHoraria ?? null,
+        datos.redondeoFraccion ?? null,
       ],
     );
     await registrarAuditoria(tx, {
