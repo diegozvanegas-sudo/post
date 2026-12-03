@@ -86,8 +86,10 @@ function formatear(valor: string) {
   return `${negativo ? "-" : ""}${grupos}${decimales ? `,${decimales}` : ""}`;
 }
 
+/** Sin centavos, el valor va en pesos enteros ($ 1.500). Con centavos, siempre dos cifras ($ 1.500,50). */
 export function formatearDinero(valor: string) {
-  return `$ ${formatear(valor)}`;
+  const texto = formatear(valor);
+  return `$ ${/,\d$/.test(texto) ? `${texto}0` : texto}`;
 }
 
 export function formatearCantidad(valor: string) {

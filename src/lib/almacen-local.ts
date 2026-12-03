@@ -39,7 +39,8 @@ export type DatosRecibo = {
   numero: string | null;
   vendidaEn: string;
   cajero: string;
-  lineas: { descripcion: string; cantidad: string; precio: string; descuento: string; total: string }[];
+  /** `unidad` falta en recibos guardados antes de mostrarla: entonces no se escribe. */
+  lineas: { descripcion: string; cantidad: string; precio: string; descuento: string; total: string; unidad?: string }[];
   base: string;
   impuesto: string;
   descuento: string;

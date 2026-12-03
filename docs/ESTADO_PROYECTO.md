@@ -43,7 +43,7 @@
 
 1. Confirmar con un contador los requisitos de facturación electrónica en Colombia. La etapa 3 se hizo genérica por decisión del dueño: el recibo no es factura electrónica, el IVA se redondea por línea y la numeración puede tener saltos. Son provisionales.
 2. Confirmar con el contador si el costo del catálogo se escribe sin IVA. La ganancia del resumen lo supone.
-3. Decidir cómo se manejan los centavos que dejan los productos por peso ($ 6.293,70), porque en efectivo no se pueden entregar. Ver los hallazgos del minimercado en [CASOS_REALES.md](CASOS_REALES.md).
+3. Confirmar con el contador el redondeo de los productos por peso: hacia abajo al múltiplo de $ 50, el IVA separado del valor redondeado y las devoluciones parciales al múltiplo más cercano. Ya está hecho y es configurable, pero es provisional. Ver [DECISIONES.md](DECISIONES.md).
 4. Definir el modelo comercial. Hay una propuesta sin aprobar en [PLAN_COMERCIAL.md](PLAN_COMERCIAL.md).
 
 **Límites de la etapa 3**
@@ -71,8 +71,6 @@
 
 **Lo que falta para una tienda real, según [CASOS_REALES.md](CASOS_REALES.md)**
 
-- Centavos en efectivo con productos por peso, y el dinero mostrado sin el cero final ($ 6.293,7).
-- El recibo no dice la unidad de los productos por peso ("0,75 × $ 18.900" en lugar de "0,75 kg").
 - Garantías: no se guarda a quién se le vendió ni el vencimiento. El cliente debe traer el recibo.
 - Nequi y Daviplata entran juntos como Transferencia.
 - Con muchos modelos parecidos sin código de barras, buscar por nombre es más lento. No se probó con un cajero real.
@@ -91,4 +89,4 @@ Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un 
 
 Antes de usar `/plataforma` con `npm start`, agrega `POS_CLAVE_DOBLE_FACTOR` al `.env` (ver [DESPLIEGUE.md](DESPLIEGUE.md)). Sin ella, la plataforma no deja entrar en modo producción.
 
-Última verificación (2026-12-03): 251 de 251 pruebas automatizadas, tipos y lint sin errores y compilación correcta. En Chrome: 60 de 60 comprobaciones de la caja, 52 de 52 en el día de la tienda de accesorios, 65 de 65 en las etapas 1 y 2 y plataforma, y 38 de 38 en el día del minimercado. Respaldo y restauración probados en la base local (2026-11-02).
+Última verificación (2026-12-03): 260 de 260 pruebas automatizadas, tipos y lint sin errores y compilación correcta. En Chrome: 60 de 60 comprobaciones de la caja, 52 de 52 en el día de la tienda de accesorios, 65 de 65 en las etapas 1 y 2 y plataforma, y 44 de 44 en el día del minimercado, ya con el redondeo de los productos por peso. Respaldo y restauración probados en la base local (2026-11-02).

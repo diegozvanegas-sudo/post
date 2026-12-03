@@ -5,6 +5,10 @@
 **Cambiado**
 
 - Las líneas con cantidad fraccionada, como 0,333 kg, bajan su valor al múltiplo de $ 50, a favor del cliente: $ 6.293,70 pasa a $ 6.250. Las cantidades enteras no cambian. El dueño lo elige en **Configurar ventas**: a $ 50, a $ 100, al peso o sin redondeo. Las devoluciones parciales de esas líneas también van en múltiplos. Migración `0017_redondeo_fraccion.sql`: ejecuta `npm run db:migrar`.
+- Si el dueño cambia el redondeo con una venta en pantalla, la caja avisa y recalcula antes de cobrar. Una venta hecha sin conexión con el valor viejo se acepta y queda por revisar.
+- El dinero con centavos se muestra con dos cifras: $ 6.293,70, no $ 6.293,7.
+- El recibo dice la unidad de los productos por peso ("0,75 kg × $ 18.900/kg") y la fecha cabe en una línea en papel de 80 mm.
+- `test:minimercado` recalculado con el redondeo: 16 casos y 44 comprobaciones.
 
 ## 2026-12-03 — Día real de un minimercado
 

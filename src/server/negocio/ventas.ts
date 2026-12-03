@@ -810,10 +810,13 @@ export async function obtenerVenta(actor: Actor, id: string) {
       tasa: string;
       total: string;
       devuelta: string;
+      unidad: string;
     }>(
-      `select l.id, l.descripcion, l.cantidad, l.precio, l.descuento, l.tasa, l.total, coalesce(sum(d.cantidad), 0) as devuelta
+      `select l.id, l.descripcion, l.cantidad, l.precio, l.descuento, l.tasa, l.total, coalesce(sum(d.cantidad), 0) as devuelta,
+              coalesce(p.unidad, 'unidad') as unidad
        from venta_lineas l left join devolucion_lineas d on d.venta_linea_id = l.id
-       where l.venta_id = $1 group by l.id order by l.descripcion, l.id`,
+       left join variantes va on va.id = l.variante_id left join productos p on p.id = va.producto_id
+       where l.venta_id = $1 group by l.id, p.unidad order by l.descripcion, l.id`,
       [id],
     );
     const pagos = await tx.query<{ medio: MedioRegistrado; valor: string }>(

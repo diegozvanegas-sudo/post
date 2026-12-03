@@ -21,7 +21,7 @@ El objetivo es cumplir el criterio de cierre de la etapa 3: una tienda opera un 
 4. Carga los productos con **Productos → Importar**, usando la plantilla.
 5. Cuenta el inventario y regístralo con ajustes de entrada. Si no alcanzas, empieza por los productos que más se venden. Lo que no se cargue saldrá como **Sin existencias**, y sus ventas quedarán por revisar.
 6. Decide en **Ventas → Configurar ventas** si se permite vender sin existencias. Para el piloto, déjalo permitido.
-7. Si la tienda vende por peso, revisa antes con el dueño qué hacer con los centavos (por ejemplo, $ 6.293,70): el sistema los cobra exactos, pero en efectivo no se pueden entregar. Ver [CASOS_REALES.md](CASOS_REALES.md).
+7. Si la tienda vende por peso, confirma con el dueño el redondeo en **Configurar ventas**. Por defecto, cada línea por peso baja al múltiplo de $ 50 ($ 6.293,70 se cobran $ 6.250). Los precios que no terminan en 00 o 50 ($ 2.990) pueden dejar cambios de $ 10; eso se corrige con los precios.
 
 ## Ensayar (el día anterior, en el equipo de la tienda)
 

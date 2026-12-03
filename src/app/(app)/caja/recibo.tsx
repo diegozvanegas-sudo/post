@@ -14,11 +14,11 @@ export function Recibo({ datos, marca, zona }: { datos: DatosRecibo; marca: Marc
         <p className="text-lg font-bold">{marca.negocio}</p>
         {marca.encabezado && <p className="whitespace-pre-line">{marca.encabezado}</p>}
       </header>
-      <dl className="grid grid-cols-2 gap-x-2">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3">
         <dt>Recibo</dt>
         <dd className="text-right font-semibold">{datos.numero ? `${datos.serie}-${datos.numero}` : "Número pendiente"}</dd>
         <dt>Fecha</dt>
-        <dd className="text-right">{formatearFechaHora(datos.vendidaEn, zona)}</dd>
+        <dd className="text-right whitespace-nowrap">{formatearFechaHora(datos.vendidaEn, zona)}</dd>
         <dt>Atendió</dt>
         <dd className="text-right">{datos.cajero}</dd>
         {datos.cambioDe && (
@@ -42,7 +42,10 @@ export function Recibo({ datos, marca, zona }: { datos: DatosRecibo; marca: Marc
                 {l.descripcion}
                 <br />
                 <span className="text-suave">
-                  {formatearCantidad(l.cantidad)} × {formatearDinero(l.precio)}
+                  {/* "0,75 kg × $ 18.900/kg": la unidad se escribe cuando no es por unidad. */}
+                  {l.unidad && l.unidad !== "unidad"
+                    ? `${formatearCantidad(l.cantidad)} ${l.unidad} × ${formatearDinero(l.precio)}/${l.unidad}`
+                    : `${formatearCantidad(l.cantidad)} × ${formatearDinero(l.precio)}`}
                   {esPositivo(l.descuento) && ` − ${formatearDinero(l.descuento)}`}
                 </span>
               </td>

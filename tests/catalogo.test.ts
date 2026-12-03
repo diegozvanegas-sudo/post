@@ -112,7 +112,10 @@ describe("decimales exactos", () => {
 
   it("muestra los valores con formato colombiano", () => {
     expect(formatearDinero("1500000.00")).toBe("$ 1.500.000");
-    expect(formatearDinero("1500.50")).toBe("$ 1.500,5");
+    expect(formatearDinero("1500.50")).toBe("$ 1.500,50");
+    expect(formatearDinero("6293.7")).toBe("$ 6.293,70");
+    expect(formatearDinero("-0.30")).toBe("$ -0,30");
+    expect(formatearDinero("1500.05")).toBe("$ 1.500,05");
     expect(formatearCantidad("-12.500")).toBe("-12,5");
     expect(valorEditable("1500.00")).toBe("1500");
     expect(valorEditable("100")).toBe("100");

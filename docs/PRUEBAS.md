@@ -21,14 +21,14 @@ npm run test:minimercado
 
 | Verificación | Resultado |
 |---|---|
-| `npm test` | 251 de 251 superadas |
+| `npm test` | 260 de 260 superadas |
 | `npm run typecheck` | Sin errores |
 | `npm run lint` | Sin errores ni advertencias |
 | `npm run build` | Compila, sin avisos de seguridad |
 | Caja en Chrome real, sin ventana (`test:navegador`) | 60 de 60 comprobaciones |
 | Etapas 1 y 2 y plataforma, con doble factor y límite por IP (`test:etapas`) | 17 casos y 65 comprobaciones |
 | Día completo de una tienda de accesorios (`test:casos`) | 24 casos y 52 comprobaciones, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
-| Día completo de un minimercado con dos cajas y productos por peso (`test:minimercado`) | 15 casos y 38 comprobaciones. Ver [CASOS_REALES.md](CASOS_REALES.md#casos-reales-un-día-en-un-minimercado-de-barrio) |
+| Día completo de un minimercado con dos cajas y productos por peso (`test:minimercado`) | 16 casos y 44 comprobaciones. Ver [CASOS_REALES.md](CASOS_REALES.md#casos-reales-un-día-en-un-minimercado-de-barrio) |
 | Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas (2026-11-02) |
 
 ## Pruebas automatizadas
