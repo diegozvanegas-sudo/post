@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-12-03 — Redondeo de los productos por peso
+
+**Cambiado**
+
+- Las líneas con cantidad fraccionada, como 0,333 kg, bajan su valor al múltiplo de $ 50, a favor del cliente: $ 6.293,70 pasa a $ 6.250. Las cantidades enteras no cambian. Las devoluciones parciales de esas líneas también van en múltiplos. Migración `0017_redondeo_fraccion.sql`: ejecuta `npm run db:migrar`.
+
 ## 2026-12-03 — Día real de un minimercado
 
 **Añadido**

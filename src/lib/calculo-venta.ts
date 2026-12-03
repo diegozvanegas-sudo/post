@@ -73,9 +73,27 @@ export function cantidadMayor(a: string, b: string) {
 
 export type EntradaLinea = { cantidad: string; precio: string; descuento: string; tasa: string };
 
-/** El precio incluye impuesto. El impuesto se separa por línea, y lo que queda es la base. */
-export function calcularLinea(linea: EntradaLinea) {
-  const bruto = dividir(aEntero(linea.cantidad, 3) * dinero(linea.precio), BigInt(1000));
+/** Múltiplos permitidos para redondear las líneas por peso, en pesos. 0 es sin redondeo. */
+export const REDONDEOS_FRACCION = [0, 1, 50, 100] as const;
+export type RedondeoFraccion = (typeof REDONDEOS_FRACCION)[number];
+
+/** Una cantidad con decimales, como 0,750 kg. Las cantidades enteras nunca se redondean. */
+export function esFraccionada(cantidad: string) {
+  return aEntero(cantidad, 3) % BigInt(1000) !== CERO;
+}
+
+/**
+ * El precio incluye impuesto. El impuesto se separa por línea, y lo que queda es la base.
+ * `redondeo`: en una línea con cantidad fraccionada, el valor baja al múltiplo de esos pesos, a favor del cliente,
+ * porque en efectivo no hay monedas para los centavos. Si quedaría en cero, no se redondea.
+ */
+export function calcularLinea(linea: EntradaLinea, redondeo: number = 0) {
+  let bruto = dividir(aEntero(linea.cantidad, 3) * dinero(linea.precio), BigInt(1000));
+  if (redondeo > 0 && esFraccionada(linea.cantidad)) {
+    const unidad = BigInt(redondeo * 100);
+    const abajo = (bruto / unidad) * unidad;
+    if (abajo > CERO) bruto = abajo;
+  }
   const descuento = dinero(linea.descuento);
   if (descuento > bruto) throw new RangeError("El descuento no puede ser mayor que el valor de la línea.");
   const total = bruto - descuento;
@@ -86,8 +104,13 @@ export function calcularLinea(linea: EntradaLinea) {
 export type EntradaPago = { medio: MedioRegistrado; valor: string };
 
 /** `mediosConCambio`: de qué medios puede salir el cambio. En un cambio de producto, también del saldo a favor. */
-export function calcularVenta(lineas: EntradaLinea[], pagos: EntradaPago[], mediosConCambio: MedioRegistrado[] = ["efectivo"]) {
-  const calculadas = lineas.map(calcularLinea);
+export function calcularVenta(
+  lineas: EntradaLinea[],
+  pagos: EntradaPago[],
+  mediosConCambio: MedioRegistrado[] = ["efectivo"],
+  redondeo: number = 0,
+) {
+  const calculadas = lineas.map((l) => calcularLinea(l, redondeo));
   const total = dinero(sumarDinero(calculadas.map((l) => l.total)));
   const pagado = pagos.reduce((suma, p) => suma + dinero(p.valor), CERO);
   const efectivo = pagos.filter((p) => mediosConCambio.includes(p.medio)).reduce((suma, p) => suma + dinero(p.valor), CERO);
@@ -114,10 +137,21 @@ export function calcularDevolucionLinea(
   linea: { cantidad: string; total: string; impuesto: string },
   yaDevuelto: { cantidad: string; total: string; impuesto: string },
   cantidad: string,
+  redondeo: number = 0,
 ) {
   const vendida = aEntero(linea.cantidad, 3);
   const acumulada = aEntero(yaDevuelto.cantidad, 3) + aEntero(cantidad, 3);
-  const total = dividir(dinero(linea.total) * acumulada, vendida) - dinero(yaDevuelto.total);
-  const impuesto = dividir(dinero(linea.impuesto) * acumulada, vendida) - dinero(yaDevuelto.impuesto);
+  const totalLinea = dinero(linea.total);
+  let acumuladoTotal = dividir(totalLinea * acumulada, vendida);
+  let acumuladoImpuesto = dividir(dinero(linea.impuesto) * acumulada, vendida);
+  // En una línea por peso redondeada, lo devuelto también va en múltiplos, al más cercano. Lo último devuelve el resto exacto.
+  if (redondeo > 0 && esFraccionada(linea.cantidad) && acumulada < vendida && totalLinea > CERO) {
+    const unidad = BigInt(redondeo * 100);
+    const cercano = dividir(acumuladoTotal, unidad) * unidad;
+    acumuladoTotal = cercano > totalLinea ? totalLinea : cercano;
+    acumuladoImpuesto = dividir(dinero(linea.impuesto) * acumuladoTotal, totalLinea);
+  }
+  const total = acumuladoTotal - dinero(yaDevuelto.total);
+  const impuesto = acumuladoImpuesto - dinero(yaDevuelto.impuesto);
   return { total: texto(total), impuesto: texto(impuesto), base: texto(total - impuesto) };
 }

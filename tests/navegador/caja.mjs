@@ -228,8 +228,9 @@ ok(/Quedan|Sin existencias/.test(await c.getByRole("button", { name: /Galletas/ 
 await c.getByRole("button", { name: /Galletas/ }).click();
 ok((await c.getByLabel("Descuento de Galletas").count()) === 0, "el cajero no ve descuentos");
 await c.getByLabel("Cantidad de Galletas").fill("1,250");
-await c.waitForFunction(() => document.querySelector("output")?.innerText.includes("1.487,5"));
-ok(true, "acepta 1,250 de cantidad y calcula exacto");
+// 1,250 × $ 1.190 = $ 1.487,50, que baja a $ 1.450 con el redondeo a $ 50 de las cantidades fraccionadas.
+await c.waitForFunction(() => document.querySelector("output")?.innerText.includes("1.450"));
+ok(true, "acepta 1,250 de cantidad y redondea el valor a $ 50");
 await c.getByLabel("Cantidad de Galletas").fill("1.250");
 await c.getByRole("alert").filter({ hasText: "Revisa la cantidad" }).waitFor();
 ok(true, "sigue rechazando 1.250 por ambiguo");

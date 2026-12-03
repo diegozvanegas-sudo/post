@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { calcularDevolucionLinea, calcularLinea, calcularVenta, mismoDinero, sumarCantidades, sumarDinero, superaPorcentaje, textoPorcentaje } from "@/lib/calculo-venta";
+import { calcularDevolucionLinea, calcularLinea, calcularVenta, esFraccionada, mismoDinero, sumarCantidades, sumarDinero, superaPorcentaje, textoPorcentaje } from "@/lib/calculo-venta";
 import { normalizarCantidad } from "@/lib/decimal";
 import { formatearFechaHora, hoyEn } from "@/lib/fechas";
-import { cerrarPool, conTenant } from "@/server/db/pool";
+import { cerrarPool, conAdmin, conTenant } from "@/server/db/pool";
 import {
   abrirTurno,
   cerrarTurno,
@@ -1117,3 +1117,86 @@ describe("aislamiento e inmutabilidad", () => {
     }
   });
 });
+
+describe("redondeo de productos por peso", () => {
+  const linea = (cantidad: string, precio: string, tasa = "0", descuento = "0") => ({ cantidad, precio, descuento, tasa });
+
+  it("baja la línea fraccionada al múltiplo, a favor del cliente", () => {
+    expect(calcularLinea(linea("0.333", "18900")).total).toBe("6293.70");
+    expect(calcularLinea(linea("0.333", "18900"), 1).total).toBe("6293.00");
+    expect(calcularLinea(linea("0.333", "18900"), 50).total).toBe("6250.00");
+    expect(calcularLinea(linea("0.333", "18900"), 100).total).toBe("6200.00");
+    expect(calcularLinea(linea("0.750", "18900"), 50).total).toBe("14150.00");
+    expect(calcularLinea(linea("1.235", "4000"), 50).total).toBe("4900.00");
+  });
+
+  it("no toca las cantidades enteras ni un peso que quedaría en cero", () => {
+    expect(esFraccionada("3")).toBe(false);
+    expect(esFraccionada("3.000")).toBe(false);
+    expect(esFraccionada("0.750")).toBe(true);
+    expect(calcularLinea(linea("3", "2990"), 50).total).toBe("8970.00");
+    expect(calcularLinea(linea("0.002", "18900"), 50).total).toBe("37.80");
+  });
+
+  it("separa el IVA del valor redondeado y descuenta después de redondear", () => {
+    // 0,5 × 1.190 = 595 → 550; 550 / 1,19 = 462,18.
+    expect(calcularLinea(linea("0.500", "1190", "19"), 50)).toMatchObject({ total: "550.00", base: "462.18", impuesto: "87.82" });
+    expect(calcularLinea(linea("0.750", "18900", "0", "150"), 50)).toMatchObject({ bruto: "14150.00", total: "14000.00" });
+    expect(calcularVenta([linea("0.333", "18900")], [{ medio: "efectivo", valor: "6300" }], undefined, 50)).toMatchObject({ total: "6250.00", cambio: "50.00" });
+  });
+
+  it("devuelve por partes en múltiplos y lo último completa exactamente lo vendido", () => {
+    const vendida = { cantidad: "0.750", total: "14150.00", impuesto: "0.00" };
+    const primera = calcularDevolucionLinea(vendida, { cantidad: "0", total: "0", impuesto: "0" }, "0.250", 50);
+    expect(primera.total).toBe("4700.00"); // 14.150 / 3 = 4.716,67 → 4.700
+    const segunda = calcularDevolucionLinea(vendida, { cantidad: "0.250", total: primera.total, impuesto: "0" }, "0.250", 50);
+    expect(segunda.total).toBe("4750.00"); // acumulado 9.433,33 → 9.450
+    const ultima = calcularDevolucionLinea(vendida, { cantidad: "0.500", total: "9450.00", impuesto: "0" }, "0.250", 50);
+    expect(ultima.total).toBe("4700.00");
+    expect(sumarDinero([primera.total, segunda.total, ultima.total])).toBe("14150.00");
+    expect(calcularDevolucionLinea(vendida, { cantidad: "0", total: "0", impuesto: "0" }, "0.250").total).toBe("4716.67");
+  });
+
+  const fraccionada = (e: Awaited<ReturnType<typeof escenario>>, cambios: Record<string, unknown> = {}) =>
+    e.venta({ lineas: [{ varianteId: e.varianteId, cantidad: "0.500", precio: "1190", descuento: "0", tasa: "19" }], ...cambios });
+
+  it("en línea aplica el redondeo del negocio, $ 50 por defecto, y lo guarda en la venta", async () => {
+    const e = await escenario();
+    const entrada = fraccionada(e, { redondeo: 50, pagos: [{ medio: "efectivo", valor: "1000" }] });
+    expect(await registrarVenta(e.cajero, entrada)).toMatchObject({ estado: "aplicada", revision: [] });
+    const v = (await obtenerVenta(e.dueno, entrada.id))!;
+    expect(v.total).toBe("550.00");
+    const { rows } = await conTenant(e.tenantId, (tx) => tx.query("select redondeo_fraccion, cambio from ventas where id = $1", [entrada.id]));
+    expect(rows[0]).toMatchObject({ redondeo_fraccion: 50, cambio: "450.00" });
+  });
+
+  it("en línea rechaza una caja con otro redondeo, pero solo si la venta tiene productos por peso", async () => {
+    const e = await escenario();
+    await expect(registrarVenta(e.cajero, fraccionada(e, { redondeo: 0 }))).rejects.toThrow(/redondeo cambió/);
+    expect(await registrarVenta(e.cajero, e.venta({ redondeo: 0 }))).toMatchObject({ estado: "aplicada" });
+  });
+
+  it("sin conexión respeta el redondeo con que se cobró y deja la venta por revisar", async () => {
+    const e = await escenario();
+    const entrada = fraccionada(e, { origen: "sin_conexion", redondeo: 0 });
+    const r = await registrarVenta(e.cajero, entrada);
+    expect(r.revision.join(" ")).toMatch(/sin redondeo .* a \$ 50/);
+    expect((await obtenerVenta(e.dueno, entrada.id))!.total).toBe("595.00");
+  });
+
+  it("la devolución usa el redondeo de la venta aunque el negocio lo cambie después, y no toca otro negocio", async () => {
+    const e = await escenario();
+    const otro = await escenario();
+    const entrada = e.venta({ redondeo: 50, lineas: [{ varianteId: e.varianteId, cantidad: "0.750", precio: "1190", descuento: "0", tasa: "19" }] });
+    await registrarVenta(e.cajero, entrada); // 0,75 × 1.190 = 892,50 → 850
+    await conAdmin((tx) => tx.query("update tenants set redondeo_fraccion = 0 where id = $1", [e.tenantId]));
+    const lineaId = (await obtenerVenta(e.dueno, entrada.id))!.lineas[0].id;
+    const r = await devolverVenta(e.dueno, entrada.id, { operacionId: randomUUID(), motivo: "Prueba", medio: "efectivo", [`cantidad_${lineaId}`]: "0,250" });
+    expect(r).toMatchObject({ estado: "aplicada", total: "300.00" }); // 850 / 3 = 283,33 → 300
+    await conAdmin((tx) => tx.query("update tenants set permitir_cambios = true where id = $1", [e.tenantId]));
+    expect((await datosCambio(e.dueno, entrada.id))!.redondeo).toBe(50);
+    const { rows } = await conTenant(otro.tenantId, (tx) => tx.query("select redondeo_fraccion from tenants"));
+    expect(rows).toEqual([{ redondeo_fraccion: 50 }]);
+  });
+});
+

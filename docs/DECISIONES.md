@@ -233,3 +233,16 @@
 - **Motivo:** la cuenta de plataforma controla el acceso a todos los negocios y puede restablecer la contraseña de cualquier dueño.
 - **Alternativas evaluadas:** una librería con código QR, que es más cómoda pero suma una dependencia que hay que mantener; y códigos por correo o SMS, que requieren un servicio que no existe.
 - **Consecuencias:** la clave se escribe a mano en la app o se abre con un enlace `otpauth://` desde el mismo celular. No hay QR. Es obligatorio para todo administrador de plataforma, sin opción de apagarlo: no es una regla de un negocio sino de la cuenta que los controla a todos.
+
+## 2026-12-03 — Las líneas por peso se redondean hacia abajo a $ 50 (provisional)
+
+- **Motivo:** 0,333 kg a $ 18.900 cuestan $ 6.293,70. En Colombia no circulan monedas de centavos ni menores de $ 50: ese cambio no se puede entregar, y el cierre esperaría centavos que nadie puede contar.
+- **Alternativas evaluadas:** redondear solo el pago en efectivo y guardar la diferencia aparte. Es más preciso para la contabilidad, pero toca cobros, devoluciones, cambios, cierres y el resumen.
+- **Consecuencias:**
+  - Solo se redondean las líneas con cantidad fraccionada (0,750 kg, 1,5 m). Las cantidades enteras conservan su precio exacto.
+  - El valor baja al múltiplo, a favor del cliente, y el IVA se separa del valor ya redondeado. Si quedaría en cero, no se redondea.
+  - Las devoluciones parciales de esas líneas van al múltiplo más cercano, y la última completa exactamente lo vendido.
+  - Cada venta guarda su múltiplo. En línea, una caja con otro múltiplo se rechaza; sin conexión, se respeta y queda por revisar.
+  - Viene en $ 50 para todos los negocios, también los existentes. Las ventas anteriores no cambian.
+  - **Debe confirmarlo un contador.**
+

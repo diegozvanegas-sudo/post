@@ -28,6 +28,8 @@ export type AjustesCaja = {
   descuentoMaximoCajero?: string | null;
   motivoDescuentoObligatorio?: boolean;
   zonaHoraria?: string;
+  /** Múltiplo para redondear las líneas por peso. Falta en datos guardados antes de esta regla: entonces 0. */
+  redondeoFraccion?: number;
 };
 export type DatosCaja = { cajas: CajaLocal[]; catalogo: ProductoCaja[]; ajustes?: AjustesCaja };
 export type Rango = { cajaId: string; serie: string; siguiente: number; hasta: number };
@@ -55,6 +57,8 @@ export type VentaEnviable = {
   turnoId: string;
   numero: number | null;
   origen: "en_linea" | "sin_conexion";
+  /** Con qué múltiplo se calculó. Una venta guardada antes de esta regla no lo trae y el servidor la toma como 0. */
+  redondeo?: number;
   vendidaEn: string;
   motivoDescuento: string;
   lineas: { varianteId: string; cantidad: string; precio: string; descuento: string; tasa: string; nota?: string }[];

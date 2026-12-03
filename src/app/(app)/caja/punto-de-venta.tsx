@@ -74,7 +74,13 @@ async function enviarVenta(venta: VentaEnCola["venta"], usuarioId: string): Prom
 }
 
 /** Todo el cálculo sale de la misma función que usa el servidor. */
-function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[], notaObligatoria: boolean, saldo?: string) {
+function armarCobro(
+  lineas: Linea[],
+  pagos: { medio: MedioPago; valor: string }[],
+  notaObligatoria: boolean,
+  redondeo: number,
+  saldo?: string,
+) {
   const entradas = [];
   for (const l of lineas) {
     const nombre = nombreDe(l.producto);
@@ -101,11 +107,11 @@ function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[
     llenos.push({ medio: p.medio, valor });
   }
   try {
-    const sinPago = calcularVenta(entradas, []);
+    const sinPago = calcularVenta(entradas, [], undefined, redondeo);
     if (saldo === undefined) {
       // Sin valor escrito, se entiende que paga exacto con el medio elegido.
       const finales = llenos.length || !esPositivo(sinPago.total) ? llenos : [{ medio: pagos[0].medio, valor: sinPago.total }];
-      return { entradas, pagos: finales as EntradaPago[], reales: finales, porPagar: sinPago.total, resultado: calcularVenta(entradas, finales) };
+      return { entradas, pagos: finales as EntradaPago[], reales: finales, porPagar: sinPago.total, resultado: calcularVenta(entradas, finales, undefined, redondeo) };
     }
     // En un cambio, el saldo a favor paga primero. Si alcanza, no se cobra nada más y lo que sobra sale en efectivo.
     const cubre = !cantidadMayor(sinPago.total, saldo);
@@ -113,7 +119,7 @@ function armarCobro(lineas: Linea[], pagos: { medio: MedioPago; valor: string }[
     const reales = cubre ? [] : llenos.length ? llenos : [{ medio: pagos[0].medio, valor: porPagar }];
     const finales: EntradaPago[] = [...(esPositivo(saldo) ? [{ medio: "cambio" as const, valor: saldo }] : []), ...reales];
     const conCambio = cantidadMayor(saldo, sinPago.total) ? (["efectivo", "cambio"] as const) : (["efectivo"] as const);
-    return { entradas, pagos: finales, reales, porPagar, resultado: calcularVenta(entradas, finales, [...conCambio]) };
+    return { entradas, pagos: finales, reales, porPagar, resultado: calcularVenta(entradas, finales, [...conCambio], redondeo) };
   } catch (e) {
     if (e instanceof RangeError) return { problema: e.message };
     throw e;
@@ -297,10 +303,11 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
   const conDescuento = puedeDescontar || Boolean(datos?.ajustes?.cajeroDescuenta);
   const topeDescuento = puedeDescontar ? null : (datos?.ajustes?.descuentoMaximoCajero ?? null);
   const motivoObligatorio = datos?.ajustes?.motivoDescuentoObligatorio ?? true;
-  const saldoCambio = cambio ? calcularSaldo(cambio.lineas, devolverCant) : null;
+  const redondeo = datos?.ajustes?.redondeoFraccion ?? 0;
+  const saldoCambio = cambio ? calcularSaldo(cambio.lineas, devolverCant, cambio.redondeo ?? 0) : null;
   const problemaCambio = saldoCambio && "problema" in saldoCambio ? saldoCambio.problema : null;
   const saldo = saldoCambio && "saldo" in saldoCambio ? saldoCambio.saldo : cambio ? "0.00" : undefined;
-  const calculo = armarCobro(lineas, pagos, datos?.ajustes?.notaPrecioLibreObligatoria ?? true, saldo);
+  const calculo = armarCobro(lineas, pagos, datos?.ajustes?.notaPrecioLibreObligatoria ?? true, redondeo, saldo);
   const saldoCubre = saldo !== undefined && Boolean(calculo.resultado) && !cantidadMayor(calculo.resultado!.total, saldo);
 
   function datosDelRecibo(serie: string, numero: string | null, vendidaEn: string): DatosRecibo | null {
@@ -370,6 +377,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
           turnoId: caja.turno_id,
           numero: null,
           origen: "en_linea",
+          redondeo,
           vendidaEn,
           motivoDescuento: motivoDescuento.trim(),
           lineas: entradas,
@@ -425,6 +433,7 @@ export function PuntoDeVenta({ tenantId, usuarioId, cajero, puedeDescontar, marc
           turnoId: caja.turno_id!,
           numero,
           origen: "sin_conexion",
+          redondeo,
           vendidaEn,
           motivoDescuento: motivoDescuento.trim(),
           lineas: entradas,

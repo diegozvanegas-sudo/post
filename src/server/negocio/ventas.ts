@@ -4,6 +4,8 @@ import {
   calcularVenta,
   cantidadMayor,
   type EntradaPago,
+  esFraccionada,
+  REDONDEOS_FRACCION,
   type MedioRegistrado,
   MEDIOS_PAGO,
   mismoDinero,
@@ -35,6 +37,12 @@ const ventaSchema = z.object({
   turnoId: z.uuid("Turno no encontrado."),
   numero: z.number().int().positive().nullable(),
   origen: z.enum(["en_linea", "sin_conexion"]),
+  // El múltiplo con que la caja redondeó las líneas por peso. Una caja anterior a esta regla no lo envía.
+  redondeo: z
+    .number()
+    .int()
+    .refine((v) => (REDONDEOS_FRACCION as readonly number[]).includes(v), "Redondeo no válido.")
+    .default(0),
   vendidaEn: z.iso.datetime({ offset: true, error: "Fecha de venta no válida." }),
   motivoDescuento: z.string().trim().max(300).default("").transform((v) => v || null),
   lineas: z
@@ -57,9 +65,9 @@ const ventaSchema = z.object({
     .max(10, "La venta tiene demasiados pagos."),
 });
 
-function calcular(lineas: Parameters<typeof calcularVenta>[0], pagos: EntradaPago[], mediosConCambio?: MedioRegistrado[]) {
+function calcular(lineas: Parameters<typeof calcularVenta>[0], pagos: EntradaPago[], mediosConCambio?: MedioRegistrado[], redondeo = 0) {
   try {
-    return calcularVenta(lineas, pagos, mediosConCambio);
+    return calcularVenta(lineas, pagos, mediosConCambio, redondeo);
   } catch (error) {
     if (error instanceof RangeError) throw new ErrorNegocio(error.message);
     throw error;
@@ -82,28 +90,56 @@ async function siguienteNumero(tx: Tx, cajaId: string) {
 export async function registrarVenta(actor: Actor, entrada: unknown) {
   exigir(actor, "ventas:registrar");
   const datos = validar(ventaSchema, entrada);
-  const calculo = calcularPedido(datos);
-  return conTenant(actor.tenantId, (tx) => registrarVentaEn(tx, actor, datos, calculo, null));
+  return conTenant(actor.tenantId, async (tx) => {
+    const redondeo = await redondeoDeVenta(tx, actor.tenantId, datos);
+    const calculo = calcularPedido(datos, undefined, redondeo.usado);
+    return registrarVentaEn(tx, actor, datos, calculo, null, redondeo);
+  });
 }
 
 type DatosVenta = Omit<z.infer<typeof ventaSchema>, "pagos"> & { pagos: EntradaPago[] };
+type Redondeo = { usado: number; aviso?: string };
 
-function calcularPedido(datos: DatosVenta, mediosConCambio?: MedioRegistrado[]) {
+const nombreRedondeo = (v: number) => (v === 0 ? "sin redondeo" : v === 1 ? "al peso" : `a ${formatearDinero(String(v))}`);
+
+/**
+ * Con qué múltiplo se calcula la venta. Solo importa si tiene cantidades fraccionadas.
+ * En línea debe coincidir con el del negocio. Sin conexión el dinero ya se recibió: se respeta el de la caja y se revisa.
+ */
+async function redondeoDeVenta(tx: Tx, tenantId: string, datos: DatosVenta): Promise<Redondeo> {
+  const { rows } = await tx.query<{ redondeo_fraccion: number }>("select redondeo_fraccion from tenants where id = $1", [tenantId]);
+  const delNegocio = rows[0].redondeo_fraccion;
+  if (datos.redondeo === delNegocio || !datos.lineas.some((l) => esFraccionada(l.cantidad))) return { usado: delNegocio };
+  if (datos.origen === "en_linea") throw new ErrorNegocio("La configuración de redondeo cambió. Recarga la caja.");
+  return {
+    usado: datos.redondeo,
+    aviso: `Se cobró ${nombreRedondeo(datos.redondeo)} en los productos por peso, y el negocio tiene ${nombreRedondeo(delNegocio)}.`,
+  };
+}
+
+function calcularPedido(datos: DatosVenta, mediosConCambio?: MedioRegistrado[], redondeo = 0) {
   if (datos.lineas.some((l) => !esPositivo(l.cantidad))) throw new ErrorNegocio("La cantidad debe ser mayor que cero.");
   if (datos.pagos.some((p) => !esPositivo(p.valor))) throw new ErrorNegocio("El valor del pago debe ser mayor que cero.");
-  const calculo = calcular(datos.lineas, datos.pagos, mediosConCambio);
+  const calculo = calcular(datos.lineas, datos.pagos, mediosConCambio, redondeo);
   if (esPositivo(calculo.faltante)) throw new ErrorNegocio("El pago no alcanza para cubrir el total.");
   if (!calculo.cambioValido) throw new ErrorNegocio("El cambio solo se puede dar en efectivo.");
   return calculo;
 }
 
 /** El cuerpo de una venta, dentro de una transacción ya abierta. `cambioDe` es la devolución de un cambio de producto. */
-async function registrarVentaEn(tx: Tx, actor: Actor, datos: DatosVenta, calculo: ReturnType<typeof calcularVenta>, cambioDe: string | null) {
+async function registrarVentaEn(
+  tx: Tx,
+  actor: Actor,
+  datos: DatosVenta,
+  calculo: ReturnType<typeof calcularVenta>,
+  cambioDe: string | null,
+  redondeo: Redondeo,
+) {
   const enLinea = datos.origen === "en_linea";
   const repetida = await tx.query<{ serie: string; numero: string }>("select serie, numero from ventas where id = $1", [datos.id]);
   if (repetida.rows[0]) return { estado: "repetida" as const, id: datos.id, ...repetida.rows[0], revision: [] as string[] };
 
-  const revision: string[] = [];
+  const revision: string[] = redondeo.aviso ? [redondeo.aviso] : [];
   const observar = (mensaje: string) => {
     if (enLinea) throw new ErrorNegocio(mensaje);
     revision.push(mensaje);
@@ -246,12 +282,13 @@ async function registrarVentaEn(tx: Tx, actor: Actor, datos: DatosVenta, calculo
 
   const insertada = await tx.query(
     `insert into ventas (id, tenant_id, caja_id, turno_id, bodega_id, usuario_id, serie, numero, origen,
-                         base, impuesto, descuento, total, cambio, motivo_descuento, vendida_en, cambio_de)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                         base, impuesto, descuento, total, cambio, motivo_descuento, vendida_en, cambio_de, redondeo_fraccion)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      on conflict (tenant_id, id) do nothing`,
     [
       datos.id, actor.tenantId, datos.cajaId, datos.turnoId, bodegaId, actor.usuario.id, cajas[0].serie, numero, datos.origen,
       calculo.base, calculo.impuesto, calculo.descuento, calculo.total, calculo.cambio, datos.motivoDescuento, datos.vendidaEn, cambioDe,
+      redondeo.usado,
     ],
   );
   // Dos envíos simultáneos de la misma venta: el segundo esperó al primero y no aplica nada.
@@ -350,8 +387,15 @@ async function aplicarDevolucionEn(tx: Tx, actor: Actor, pedido: PedidoDevolucio
   const repetida = await tx.query<{ id: string }>("select id from devoluciones where id = $1", [pedido.operacionId]);
   if (repetida.rowCount) return { estado: "repetida" as const, id: pedido.operacionId };
 
-  const { rows: ventas } = await tx.query<{ caja_id: string; bodega_id: string; serie: string; numero: string; anulada: boolean }>(
-    `select v.caja_id, v.bodega_id, v.serie, v.numero,
+  const { rows: ventas } = await tx.query<{
+    caja_id: string;
+    bodega_id: string;
+    serie: string;
+    numero: string;
+    anulada: boolean;
+    redondeo_fraccion: number;
+  }>(
+    `select v.caja_id, v.bodega_id, v.serie, v.numero, v.redondeo_fraccion,
             exists (select 1 from devoluciones d where d.venta_id = v.id and d.tipo = 'anulacion') as anulada
      from ventas v where v.id = $1`,
     [pedido.ventaId],
@@ -407,7 +451,7 @@ async function aplicarDevolucionEn(tx: Tx, actor: Actor, pedido: PedidoDevolucio
     const cantidad = pedido.cantidades ? pedido.cantidades.get(linea.id) : pendiente;
     if (!cantidad || !esPositivo(cantidad)) continue;
     if (cantidadMayor(cantidad, pendiente)) throw new ErrorNegocio(`De ${linea.descripcion} solo quedan ${pendiente} por devolver.`);
-    partes.push({ linea, cantidad, ...calcularDevolucionLinea(linea, ya, cantidad) });
+    partes.push({ linea, cantidad, ...calcularDevolucionLinea(linea, ya, cantidad, venta.redondeo_fraccion) });
   }
   if (partes.length === 0) throw new ErrorNegocio("No hay nada por devolver en esta venta.");
 
@@ -575,10 +619,11 @@ export async function cambiarProductos(actor: Actor, entrada: unknown) {
       ...datos.venta,
       pagos: [...(esPositivo(saldo) ? [{ medio: "cambio" as const, valor: saldo }] : []), ...datos.venta.pagos],
     };
-    const totalNuevo = calcular(datos.venta.lineas, []).total;
+    const redondeo = await redondeoDeVenta(tx, actor.tenantId, nueva);
+    const totalNuevo = calcular(datos.venta.lineas, [], undefined, redondeo.usado).total;
     const sobra = cantidadMayor(saldo, totalNuevo);
     // El saldo a favor solo sale como dinero si supera lo nuevo. Si no, el cambio sale solo del efectivo recibido.
-    const calculo = calcularPedido(nueva, sobra ? ["efectivo", "cambio"] : ["efectivo"]);
+    const calculo = calcularPedido(nueva, sobra ? ["efectivo", "cambio"] : ["efectivo"], redondeo.usado);
     if (sobra && datos.venta.pagos.length > 0) throw new ErrorNegocio("No hay nada por pagar: el saldo a favor cubre la venta nueva.");
     if (sobra && !ajustes[0].cambio_devuelve_dinero) {
       throw new ErrorNegocio("Lo nuevo debe valer al menos lo devuelto: este negocio no devuelve dinero en los cambios.");
@@ -589,7 +634,7 @@ export async function cambiarProductos(actor: Actor, entrada: unknown) {
       throw new ErrorNegocio(`Solo puedes devolver hasta ${formatearDinero(tope)} en dinero. Para más, llama al dueño o al administrador.`);
     }
 
-    const venta = await registrarVentaEn(tx, actor, nueva, calculo, datos.operacionId);
+    const venta = await registrarVentaEn(tx, actor, nueva, calculo, datos.operacionId, redondeo);
     // Un identificador de venta que ya existía dejaría la devolución sin su venta: se deshace todo.
     if (venta.estado !== "aplicada") throw new ErrorNegocio("Vuelve a abrir el cambio e inténtalo de nuevo.");
     await registrarAuditoria(tx, {
@@ -622,8 +667,9 @@ export async function datosCambio(actor: Actor, ventaId: string) {
       [actor.tenantId],
     );
     if (!ajustes[0].permitir_cambios) return null;
-    const { rows: ventas } = await tx.query<{ serie: string; numero: string; anulada: boolean }>(
-      `select v.serie, v.numero, exists (select 1 from devoluciones d where d.venta_id = v.id and d.tipo = 'anulacion') as anulada
+    const { rows: ventas } = await tx.query<{ serie: string; numero: string; anulada: boolean; redondeo_fraccion: number }>(
+      `select v.serie, v.numero, v.redondeo_fraccion,
+              exists (select 1 from devoluciones d where d.venta_id = v.id and d.tipo = 'anulacion') as anulada
        from ventas v where v.id = $1`,
       [ventaId],
     );
@@ -660,7 +706,15 @@ export async function datosCambio(actor: Actor, ventaId: string) {
       [ventaId],
     );
     if (lineas.length === 0) return null;
-    return { ventaId, serie: ventas[0].serie, numero: ventas[0].numero, lineas, devuelveDinero: ajustes[0].cambio_devuelve_dinero, limites };
+    return {
+      ventaId,
+      serie: ventas[0].serie,
+      numero: ventas[0].numero,
+      redondeo: ventas[0].redondeo_fraccion,
+      lineas,
+      devuelveDinero: ajustes[0].cambio_devuelve_dinero,
+      limites,
+    };
   });
 }
 
