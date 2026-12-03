@@ -1,8 +1,9 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE_SESION, obtenerContexto } from "@/server/auth/contexto";
+import { ipDeCabeceras } from "@/server/auth/limite-ip";
 import { cambiarContrasena, cerrarSesion, iniciarSesion } from "@/server/auth/sesiones";
 import { ErrorNegocio } from "@/server/errores";
 
@@ -23,6 +24,7 @@ export async function ingresarAccion(slug: string, _previo: EstadoIngreso, formu
     slug,
     email: texto(formulario, "email"),
     contrasena: texto(formulario, "contrasena"),
+    ip: ipDeCabeceras(await headers()),
   });
   if (!sesion) {
     return { error: "No pudimos iniciar sesión. Revisa tus datos; tras varios intentos fallidos la cuenta se bloquea 15 minutos." };

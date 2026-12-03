@@ -314,6 +314,25 @@ await caso("16. Desactivar y reactivar un negocio con efecto inmediato", async (
   ok(ruta(n) === "/panel", "al reactivarlo, el dueño vuelve a entrar");
 });
 
+await caso("17. Límite de intentos por dirección IP", async () => {
+  // Sin proxy delante, la cabecera la pone el navegador: así se simulan dos direcciones distintas.
+  const conIp = (ip) => b.newContext({ viewport: { width: 1100, height: 900 }, extraHTTPHeaders: { "x-forwarded-for": ip } });
+  const atacante = await pagina(await conIp("198.51.100.17"));
+  const fallido = async (p, email, contrasena) => {
+    await p.goto(`${BASE}/ingresar/nueva-e2e`);
+    await p.getByLabel("Correo").fill(email);
+    await p.getByLabel("Contraseña").fill(contrasena);
+    await p.getByRole("button", { name: "Ingresar" }).click();
+    await p.locator("main").getByText("No pudimos iniciar sesión").waitFor();
+  };
+  for (let i = 0; i < 20; i++) await fallido(atacante, `nadie${i}@x.prueba`, "incorrecta-123");
+  await fallido(atacante, "dueno@nueva-e2e.prueba", `${clave}-dueno`);
+  ok(ruta(atacante) === "/ingresar/nueva-e2e", "tras 20 fallos desde una IP, ni la contraseña correcta entra desde ella");
+  const otra = await pagina(await conIp("203.0.113.40"));
+  await ingresar(otra, "nueva-e2e", "dueno@nueva-e2e.prueba", `${clave}-dueno`);
+  ok(ruta(otra) === "/panel", "desde otra IP el dueño entra con normalidad");
+});
+
 ok(consola.length === 0, `sin errores en la consola${consola.length ? ": " + consola.join(" | ") : ""}`);
 console.log(`\n${aciertos} OK, ${fallos} fallos`);
 await b.close();

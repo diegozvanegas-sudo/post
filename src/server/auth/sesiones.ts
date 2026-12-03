@@ -8,6 +8,7 @@ import { conTenant, obtenerPool } from "@/server/db/pool";
 import { ErrorNegocio } from "@/server/errores";
 import { hashContrasena, LARGO_MINIMO_CONTRASENA, verificarContrasena } from "./contrasena";
 import { limpiarSesionesSiToca } from "./limpieza";
+import { ipBloqueada, registrarFalloIp } from "./limite-ip";
 
 export const DURACION_SESION_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_INTENTOS = 5;
@@ -37,9 +38,22 @@ export async function buscarNegocioPublico(slug: string) {
   return negocio ? { ...negocio, marca: normalizarMarca(negocio.marca) } : null;
 }
 
-/** Devuelve la sesión nueva, o null sin explicar el motivo para no revelar qué cuentas existen. */
-export async function iniciarSesion(datos: { slug: string; email: string; contrasena: string }) {
+/**
+ * Devuelve la sesión nueva, o null sin explicar el motivo para no revelar qué cuentas existen.
+ * `ip` sale de las cabeceras en el servidor; sin ella solo se aplica el límite por cuenta.
+ */
+export async function iniciarSesion(datos: { slug: string; email: string; contrasena: string; ip?: string | null }) {
   limpiarSesionesSiToca();
+  if (await ipBloqueada(obtenerPool(), datos.ip)) {
+    await verificarContrasena(datos.contrasena, await hashFicticio);
+    return null;
+  }
+  const sesion = await iniciarSesionCuenta(datos);
+  if (!sesion) await registrarFalloIp(obtenerPool(), datos.ip);
+  return sesion;
+}
+
+async function iniciarSesionCuenta(datos: { slug: string; email: string; contrasena: string }) {
   const negocio = await buscarNegocioPublico(datos.slug);
   if (!negocio) {
     await verificarContrasena(datos.contrasena, await hashFicticio);

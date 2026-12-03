@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
+import { ipDeCabeceras } from "@/server/auth/limite-ip";
 import { limpiarSesionesVencidas } from "@/server/auth/limpieza";
 import { cerrarSesion, iniciarSesion, MAX_INTENTOS, validarSesion } from "@/server/auth/sesiones";
 import { cerrarPool, conAdmin, conTenant } from "@/server/db/pool";
@@ -99,5 +101,48 @@ describe("sesiones", () => {
     const sesion = await iniciarSesion({ slug: n.slug, email: n.email, contrasena: CONTRASENA });
     await conAdmin((tx) => tx.query("update tenants set activo = false where id = $1", [n.tenantId]));
     expect(await validarSesion(sesion!.token)).toBeNull();
+  });
+});
+
+describe("límite por dirección IP", () => {
+  const ipNueva = () => `prueba-${randomUUID()}`;
+
+  it("toma la última entrada de la cabecera, la que agrega el proxy", () => {
+    const cabeceras = (valor: string | null) => ({ get: () => valor });
+    expect(ipDeCabeceras(cabeceras("1.1.1.1, 10.0.0.5"))).toBe("10.0.0.5");
+    expect(ipDeCabeceras(cabeceras("203.0.113.7"))).toBe("203.0.113.7");
+    expect(ipDeCabeceras(cabeceras(null))).toBeNull();
+    expect(ipDeCabeceras(cabeceras(" , "))).toBeNull();
+  });
+
+  it("tras 20 fallos con correos distintos bloquea esa IP, aun con datos correctos, y no las demás", async () => {
+    const n = await negocioDePrueba();
+    const ip = ipNueva();
+    for (let i = 0; i < 20; i++) {
+      expect(await iniciarSesion({ slug: n.slug, email: `nadie${i}@x.prueba`, contrasena: "incorrecta-123", ip })).toBeNull();
+    }
+    expect(await iniciarSesion({ slug: n.slug, email: n.email, contrasena: CONTRASENA, ip })).toBeNull();
+    expect(await iniciarSesion({ slug: n.slug, email: n.email, contrasena: CONTRASENA, ip: ipNueva() })).not.toBeNull();
+    expect(await iniciarSesion({ slug: n.slug, email: n.email, contrasena: CONTRASENA })).not.toBeNull();
+  });
+
+  it("cuenta también los intentos contra negocios inexistentes y contra otros negocios", async () => {
+    const a = await negocioDePrueba();
+    const b = await negocioDePrueba();
+    const ip = ipNueva();
+    for (let i = 0; i < 10; i++) await iniciarSesion({ slug: "no-existe", email: "x@x.prueba", contrasena: "x", ip });
+    for (let i = 0; i < 10; i++) await iniciarSesion({ slug: a.slug, email: `nadie${i}@x.prueba`, contrasena: "x", ip });
+    expect(await iniciarSesion({ slug: b.slug, email: b.email, contrasena: CONTRASENA, ip })).toBeNull();
+  });
+
+  it("menos fallos que el límite no bloquean", async () => {
+    const n = await negocioDePrueba();
+    const ip = ipNueva();
+    for (let i = 0; i < 19; i++) await iniciarSesion({ slug: n.slug, email: `nadie${i}@x.prueba`, contrasena: "x", ip });
+    expect(await iniciarSesion({ slug: n.slug, email: n.email, contrasena: CONTRASENA, ip })).not.toBeNull();
+  });
+
+  it("la web no puede leer ni escribir la tabla de intentos", async () => {
+    await expect(conTenant((await negocioDePrueba()).tenantId, (tx) => tx.query("select * from intentos_ip"))).rejects.toThrow(/permission denied/);
   });
 });

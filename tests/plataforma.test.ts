@@ -191,6 +191,14 @@ describe("sesiones de plataforma", () => {
     expect(await validarSesionPlataforma(otra!.token)).toBeNull();
   });
 
+  it("bloquea por IP también en la plataforma, sin afectar otras IP", async () => {
+    const admin = await administrador();
+    const ip = `prueba-${randomUUID()}`;
+    for (let i = 0; i < 20; i++) await iniciarSesionPlataforma({ email: `nadie${i}@x.prueba`, contrasena: "x", ip });
+    expect(await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA, ip })).toBeNull();
+    expect(await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA, ip: `prueba-${randomUUID()}` })).not.toBeNull();
+  });
+
   it("la limpieza borra las sesiones de plataforma vencidas y conserva las vigentes", async () => {
     const admin = await administrador();
     await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });

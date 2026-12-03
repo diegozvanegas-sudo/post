@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-12-03 — Límite de ingreso por dirección IP
+
+**Añadido**
+
+- Tras 20 fallos en 15 minutos desde una IP, esa IP no puede entrar a ningún negocio ni a la plataforma durante el resto de la ventana. Se configura con `POS_MAX_FALLOS_IP`, `POS_VENTANA_IP_MINUTOS`, `POS_CABECERA_IP` y `POS_LIMITE_IP`. Migración `0015_intentos_ip.sql`: ejecuta `npm run db:migrar`.
+
 ## 2026-12-03 — Borrado de sesiones vencidas
 
 **Añadido**

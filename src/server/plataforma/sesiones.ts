@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { hashContrasena, verificarContrasena } from "@/server/auth/contrasena";
 import { limpiarSesionesSiToca } from "@/server/auth/limpieza";
+import { ipBloqueada, registrarFalloIp } from "@/server/auth/limite-ip";
 import { MAX_INTENTOS } from "@/server/auth/sesiones";
 import { conPlataforma, type Tx } from "@/server/db/pool";
 
@@ -26,8 +27,18 @@ export async function auditarPlataforma(
   );
 }
 
-export async function iniciarSesionPlataforma(datos: { email: string; contrasena: string }) {
+export async function iniciarSesionPlataforma(datos: { email: string; contrasena: string; ip?: string | null }) {
   limpiarSesionesSiToca();
+  if (await conPlataforma((tx) => ipBloqueada(tx, datos.ip))) {
+    await verificarContrasena(datos.contrasena, await hashFicticio);
+    return null;
+  }
+  const sesion = await iniciarSesionCuentaPlataforma(datos);
+  if (!sesion) await conPlataforma((tx) => registrarFalloIp(tx, datos.ip));
+  return sesion;
+}
+
+async function iniciarSesionCuentaPlataforma(datos: { email: string; contrasena: string }) {
   return conPlataforma(async (tx) => {
     const { rows } = await tx.query<{ id: string; contrasena_hash: string; activo: boolean; bloqueado: boolean }>(
       `select id, contrasena_hash, activo, coalesce(bloqueado_hasta > now(), false) as bloqueado

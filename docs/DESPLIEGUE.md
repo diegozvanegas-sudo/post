@@ -29,12 +29,12 @@ Los datos de clientes y ventas quedarán con ese proveedor: revisa la política 
 - [ ] Respaldo automático diario, y una restauración probada en ese entorno.
 - [ ] Confirmar que el proxy conserva la cabecera `host`. Si no, `/api/caja` rechaza las ventas con "Origen no permitido": ejecuta `npm run test:navegador` o una venta real para comprobarlo.
 - [ ] Confirmar que la venta sin conexión funciona sobre el dominio real.
+- [ ] Publicar detrás de un proxy que agregue la IP real al final de `x-forwarded-for` (Caddy y Nginx con `proxy_add_x_forwarded_for` lo hacen). Sin proxy, el límite por IP se puede evitar. Si el proxy usa otra cabecera, configúrala en `POS_CABECERA_IP`.
 
 **Muy recomendado**
 
 - [ ] Doble factor para los administradores de plataforma.
 - [ ] Encabezados de seguridad (CSP y otros).
-- [ ] Límite de intentos de ingreso por dirección IP.
 - [ ] Registro de errores y aviso si el sitio se cae.
 - [ ] Programar `npm run sesiones:limpiar` una vez al día. La web también limpia al iniciar sesión, pero un sitio con pocos ingresos acumula sesiones vencidas.
 

@@ -34,6 +34,7 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Las contraseñas se guardan con scrypt y sal propia.
 - La sesión es un token aleatorio de 32 bytes en una cookie `httpOnly`, `SameSite=Lax` y `secure` en producción. La base solo guarda su hash.
 - Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos, y queda registrado.
+- Además, tras 20 fallos en 15 minutos desde una misma dirección IP, esa IP no puede entrar a ningún negocio ni a la plataforma durante el resto de la ventana. El mensaje es el mismo de cualquier fallo. La IP sale de la última entrada de `x-forwarded-for`, que es la que agrega el proxy: **sin un proxy delante, el navegador puede escribirla**, evitar el límite o hacer que bloquee otra IP. Se guarda solo un hash, en una tabla a la que la web no tiene acceso, y se borra al día siguiente. El hash no oculta la IP ante quien tenga la base y quiera probarlas todas. `POS_LIMITE_IP=desactivado` lo apaga.
 - Los mensajes de error no revelan si un correo o negocio existe. La pantalla de entrada sí indica si un código de negocio existe, porque debe mostrar su marca.
 - Desactivar un usuario borra sus sesiones.
 - Las sesiones vencidas de todos los negocios y de la plataforma se borran como máximo una vez por hora, al iniciar sesión, y con `npm run sesiones:limpiar`. La función `limpiar_sesiones_vencidas` no recibe ni devuelve datos de ningún negocio, solo cuántas filas borró.
@@ -89,5 +90,5 @@ Todas las respuestas llevan una política de contenido (`Content-Security-Policy
 - Confirmar que la comprobación de origen de `/api/caja` funciona detrás del proxy de producción, porque compara con la cabecera `host`.
 - No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
 - Reemplazar `'unsafe-inline'` en los scripts de la política de contenido por un nonce por petición. Requiere un middleware y que las páginas se rendericen siempre en el servidor.
-- Limitar intentos por dirección IP. Hoy el límite es por cuenta, así que se puede bloquear a alguien a propósito conociendo su correo.
+- Confirmar que el proxy de producción agrega la IP real al final de `x-forwarded-for`. Si no, el límite por IP no protege.
 - Definir respaldos y su restauración, y una política de retención de datos personales conforme a la ley colombiana.

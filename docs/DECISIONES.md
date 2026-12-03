@@ -221,3 +221,9 @@
 - **Motivo:** cerrar lo más común, como mostrar la app dentro de otro sitio o cargar recursos de terceros, sin romper el arranque de Next.js ni la marca de cada negocio.
 - **Alternativas evaluadas:** un nonce por petición, que es más estricto pero obliga a renderizar todo en el servidor y complica la copia sin conexión de `/caja`.
 - **Consecuencias:** la política ya protege contra marcos y orígenes ajenos. Un nonce queda pendiente antes de producción.
+
+## 2026-12-03 — Límite de ingreso por dirección IP, configurado por servidor y no por negocio
+
+- **Motivo:** el límite por cuenta permite bloquear a alguien a propósito conociendo su correo, y no frena a quien prueba muchas cuentas o negocios desde un mismo equipo.
+- **Alternativas evaluadas:** configurarlo por negocio, como las demás reglas. No sirve: una misma IP prueba contra todos los negocios, y quien ataca ni siquiera necesita un negocio que exista.
+- **Consecuencias:** 20 fallos en 15 minutos por IP, para negocios y plataforma, ajustables con `POS_MAX_FALLOS_IP` y `POS_VENTANA_IP_MINUTOS`. La IP es la última entrada de `x-forwarded-for` (o de `POS_CABECERA_IP`). Solo es confiable detrás de un proxy: sin él, el navegador escribe esa cabecera. Sin IP no se aplica. Se guarda su hash y se borra al día siguiente.

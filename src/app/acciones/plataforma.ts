@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { ipDeCabeceras } from "@/server/auth/limite-ip";
 import { ErrorNegocio } from "@/server/errores";
 import { COOKIE_PLATAFORMA, exigirAdministrador } from "@/server/plataforma/contexto";
 import { cambiarActivoNegocio, crearNegocioDesdePlataforma, restablecerContrasenaDueno } from "@/server/plataforma/negocios";
@@ -15,7 +16,11 @@ function texto(formulario: FormData, campo: string) {
 }
 
 export async function ingresarPlataformaAccion(_previo: { error?: string }, formulario: FormData): Promise<{ error?: string }> {
-  const sesion = await iniciarSesionPlataforma({ email: texto(formulario, "email"), contrasena: texto(formulario, "contrasena") });
+  const sesion = await iniciarSesionPlataforma({
+    email: texto(formulario, "email"),
+    contrasena: texto(formulario, "contrasena"),
+    ip: ipDeCabeceras(await headers()),
+  });
   if (!sesion) {
     return { error: "No pudimos iniciar sesión. Revisa tus datos; tras varios intentos fallidos la cuenta se bloquea 15 minutos." };
   }
