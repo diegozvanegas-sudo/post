@@ -36,6 +36,7 @@ Los datos de clientes y ventas quedarán con ese proveedor: revisa la política 
 - [ ] Encabezados de seguridad (CSP y otros).
 - [ ] Límite de intentos de ingreso por dirección IP.
 - [ ] Registro de errores y aviso si el sitio se cae.
+- [ ] Programar `npm run sesiones:limpiar` una vez al día. La web también limpia al iniciar sesión, pero un sitio con pocos ingresos acumula sesiones vencidas.
 
 El resto está en [SEGURIDAD.md](SEGURIDAD.md).
 

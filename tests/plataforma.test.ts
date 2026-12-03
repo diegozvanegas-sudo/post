@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { limpiarSesionesVencidas } from "@/server/auth/limpieza";
 import { afterAll, describe, expect, it } from "vitest";
 import { hashContrasena } from "@/server/auth/contrasena";
 import { buscarNegocioPublico, cambiarContrasena, iniciarSesion, MAX_INTENTOS, validarSesion } from "@/server/auth/sesiones";
@@ -188,6 +189,17 @@ describe("sesiones de plataforma", () => {
     const otra = await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });
     await conAdmin((tx) => tx.query("update administradores_plataforma set activo = false where id = $1", [admin.id]));
     expect(await validarSesionPlataforma(otra!.token)).toBeNull();
+  });
+
+  it("la limpieza borra las sesiones de plataforma vencidas y conserva las vigentes", async () => {
+    const admin = await administrador();
+    await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });
+    await conAdmin((tx) => tx.query("update sesiones_plataforma set expira_en = now() - interval '1 minute' where administrador_id = $1", [admin.id]));
+    const vigente = await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });
+    await limpiarSesionesVencidas();
+    const { rowCount } = await conAdmin((tx) => tx.query("select 1 from sesiones_plataforma where administrador_id = $1", [admin.id]));
+    expect(rowCount).toBe(1);
+    expect(await validarSesionPlataforma(vigente!.token)).not.toBeNull();
   });
 });
 

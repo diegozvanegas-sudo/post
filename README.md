@@ -54,6 +54,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm run plataforma:crear-admin -- ...` | Crea un administrador de plataforma (ver la [guía de uso](docs/GUIA_DE_USO.md)) |
 | `npm run negocio:crear -- ...` | Crea un negocio por terminal, como respaldo de `/plataforma` |
 | `npm run demo` | Crea los negocios y el administrador de prueba |
+| `npm run sesiones:limpiar` | Borra las sesiones vencidas. Prográmalo una vez al día en el servidor |
 | `npm test` | Ejecuta las pruebas, en una base aparte llamada `pos_test`. En Windows, córrelo desde `C:\` en mayúscula: con `c:\` Vitest falla sin ejecutar ninguna prueba |
 | `npm run test:navegador` | Recorre la caja en Chrome con una base temporal. Requiere `npm run build` |
 | `npm run test:casos` | Simula un día completo de una tienda de accesorios en Chrome. Requiere `npm run build` |

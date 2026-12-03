@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { limpiarSesionesVencidas } from "@/server/auth/limpieza";
 import { cerrarSesion, iniciarSesion, MAX_INTENTOS, validarSesion } from "@/server/auth/sesiones";
 import { cerrarPool, conAdmin, conTenant } from "@/server/db/pool";
 import { cambiarActivoUsuario, crearUsuario } from "@/server/negocio/usuarios";
@@ -62,6 +63,22 @@ describe("sesiones", () => {
       tx.query("update sesiones set expira_en = now() - interval '1 minute' where tenant_id = $1", [n.tenantId]),
     );
     expect(await validarSesion(sesion!.token)).toBeNull();
+  });
+
+  it("la limpieza borra las sesiones vencidas de todos los negocios y conserva las vigentes", async () => {
+    const a = await negocioDePrueba();
+    const b = await negocioDePrueba();
+    const vencida = await iniciarSesion({ slug: a.slug, email: a.email, contrasena: CONTRASENA });
+    const vigente = await iniciarSesion({ slug: b.slug, email: b.email, contrasena: CONTRASENA });
+    await conAdmin((tx) => tx.query("update sesiones set expira_en = now() - interval '1 minute' where tenant_id = $1", [a.tenantId]));
+    const { negocios } = await limpiarSesionesVencidas();
+    expect(negocios).toBeGreaterThanOrEqual(1);
+    const cuantas = async (tenantId: string) =>
+      (await conAdmin((tx) => tx.query("select 1 from sesiones where tenant_id = $1", [tenantId]))).rowCount;
+    expect(await cuantas(a.tenantId)).toBe(0);
+    expect(await cuantas(b.tenantId)).toBe(1);
+    expect(await validarSesion(vigente!.token)).not.toBeNull();
+    expect(vencida).not.toBeNull();
   });
 
   it("desactivar un usuario cierra sus sesiones y le impide entrar", async () => {

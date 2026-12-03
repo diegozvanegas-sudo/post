@@ -36,6 +36,7 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos, y queda registrado.
 - Los mensajes de error no revelan si un correo o negocio existe. La pantalla de entrada sí indica si un código de negocio existe, porque debe mostrar su marca.
 - Desactivar un usuario borra sus sesiones.
+- Las sesiones vencidas de todos los negocios y de la plataforma se borran como máximo una vez por hora, al iniciar sesión, y con `npm run sesiones:limpiar`. La función `limpiar_sesiones_vencidas` no recibe ni devuelve datos de ningún negocio, solo cuántas filas borró.
 
 ## Ventas y caja
 
@@ -90,4 +91,3 @@ Todas las respuestas llevan una política de contenido (`Content-Security-Policy
 - Reemplazar `'unsafe-inline'` en los scripts de la política de contenido por un nonce por petición. Requiere un middleware y que las páginas se rendericen siempre en el servidor.
 - Limitar intentos por dirección IP. Hoy el límite es por cuenta, así que se puede bloquear a alguien a propósito conociendo su correo.
 - Definir respaldos y su restauración, y una política de retención de datos personales conforme a la ley colombiana.
-- Borrar periódicamente sesiones vencidas. Hoy solo se limpian cuando ese usuario vuelve a entrar.

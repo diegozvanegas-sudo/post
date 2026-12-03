@@ -15,10 +15,10 @@
 
 ```text
 db/migrations/          Cambios de la base, en SQL y en orden
-scripts/                Comandos: migrar, crear negocio, demo
+scripts/                Comandos: migrar, crear negocio, demo, limpiar sesiones
 src/lib/                Reglas puras, sin base de datos: marca, permisos, funciones, decimales, CSV
 src/server/db/          Conexión, conTenant, conAdmin, migrador
-src/server/auth/        Contraseñas, sesiones y contexto de la petición
+src/server/auth/        Contraseñas, sesiones, su limpieza y contexto de la petición
 src/server/negocio/     Servicios de cada negocio: marca, usuarios, estructura, catálogo, inventario, importación, caja, ventas
 src/server/plataforma/  Administración de plataforma: sesiones, contexto y gestión de negocios
 src/server/auditoria.ts Registro de auditoría

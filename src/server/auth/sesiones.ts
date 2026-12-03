@@ -7,6 +7,7 @@ import { registrarAuditoria } from "@/server/auditoria";
 import { conTenant, obtenerPool } from "@/server/db/pool";
 import { ErrorNegocio } from "@/server/errores";
 import { hashContrasena, LARGO_MINIMO_CONTRASENA, verificarContrasena } from "./contrasena";
+import { limpiarSesionesSiToca } from "./limpieza";
 
 export const DURACION_SESION_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_INTENTOS = 5;
@@ -38,6 +39,7 @@ export async function buscarNegocioPublico(slug: string) {
 
 /** Devuelve la sesión nueva, o null sin explicar el motivo para no revelar qué cuentas existen. */
 export async function iniciarSesion(datos: { slug: string; email: string; contrasena: string }) {
+  limpiarSesionesSiToca();
   const negocio = await buscarNegocioPublico(datos.slug);
   if (!negocio) {
     await verificarContrasena(datos.contrasena, await hashFicticio);

@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-12-03 — Borrado de sesiones vencidas
+
+**Añadido**
+
+- Las sesiones vencidas de todos los negocios y de la plataforma se borran al iniciar sesión, como máximo una vez por hora, y con `npm run sesiones:limpiar`. Migración `0014_limpieza_sesiones.sql`: ejecuta `npm run db:migrar`.
+
 ## 2026-12-03 — Ajuste de inventario con el filtro de existencias bajas
 
 **Corregido**
