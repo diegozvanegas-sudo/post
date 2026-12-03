@@ -63,7 +63,7 @@
 - Subdominios por negocio y carga de logos.
 - Traslados entre bodegas y actualización de productos por importación.
 - Fotos de productos.
-- Doble factor y restablecimiento de contraseña para administradores de plataforma.
+- Restablecimiento de contraseña para administradores de plataforma.
 - Pantalla para consultar la auditoría de plataforma.
 - Los puntos de "Pendiente antes de producción" en [SEGURIDAD.md](SEGURIDAD.md).
 

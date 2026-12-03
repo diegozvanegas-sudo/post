@@ -27,7 +27,10 @@ Hay varias capas, de modo que un error en una no expone datos:
 - Solo `pos_plataforma` puede ejecutar `crear_negocio`; `pos_app` no.
 - La contraseña temporal se genera en el servidor, se muestra una vez y no se guarda en texto plano ni en la auditoría.
 - Creaciones, activaciones, desactivaciones, entradas, salidas y bloqueos quedan en `auditoria_plataforma`, que no se puede modificar ni borrar desde la aplicación.
-- **Falta doble factor.** Es necesario antes de publicar, porque esta cuenta controla el acceso de todos los negocios.
+- Doble factor obligatorio con códigos TOTP (RFC 6238), sin dependencias externas. La contraseña correcta solo crea una sesión sin verificar, que dura 10 minutos y no abre ninguna pantalla del panel. Cada código sirve una vez y se acepta un paso de 30 segundos de tolerancia. Los códigos fallidos suman al bloqueo de la cuenta y al límite por IP.
+- El secreto se guarda cifrado con AES-256-GCM y la clave `POS_CLAVE_DOBLE_FACTOR` del entorno. En producción, sin esa clave, la plataforma no deja entrar. Si la clave cambia o se pierde, los secretos guardados dejan de servir y cada administrador debe restablecerlo por terminal.
+- Los 10 códigos de respaldo se muestran una vez y se guardan solo como hash. `pos_app` no puede leerlos.
+- Restablecer el doble factor solo se hace por terminal, con `npm run plataforma:restablecer-doble-factor`, y queda en la auditoría.
 
 ## Cuentas y sesiones
 
@@ -63,7 +66,7 @@ Hay varias capas, de modo que un error en una no expone datos:
 
 La contraseña temporal se muestra una sola vez y no queda en texto plano ni en la auditoría. Restablecer cierra las sesiones de esa persona, levanta su bloqueo y la obliga a cambiarla. Quien restablece conoce la temporal, pero no la definitiva.
 
-`pos_plataforma` sigue sin acceso a la tabla de usuarios. Solo puede ejecutar `restablecer_contrasena_dueno`, que actúa únicamente sobre el dueño, devuelve solo su correo y queda en ambas auditorías. Con esto, un administrador de plataforma podría entrar a un negocio con la temporal, y el dueño lo notaría al no poder entrar con su contraseña. Es un poder real: protege esa cuenta con doble factor antes de producción.
+`pos_plataforma` sigue sin acceso a la tabla de usuarios. Solo puede ejecutar `restablecer_contrasena_dueno`, que actúa únicamente sobre el dueño, devuelve solo su correo y queda en ambas auditorías. Con esto, un administrador de plataforma podría entrar a un negocio con la temporal, y el dueño lo notaría al no poder entrar con su contraseña. Es un poder real: por eso esa cuenta exige doble factor.
 
 ## Auditoría
 
@@ -86,7 +89,7 @@ Todas las respuestas llevan una política de contenido (`Content-Security-Policy
 ## Pendiente antes de producción
 
 - Revisar los avisos de `npm audit` en dependencias de desarrollo. `npm audit --omit=dev` reporta 0 vulnerabilidades en lo que se despliega (2026-11-01).
-- Añadir doble factor a los administradores de plataforma.
+- Definir `POS_CLAVE_DOBLE_FACTOR` en el servidor, con 32 bytes aleatorios, y guardar una copia fuera del servidor.
 - Confirmar que la comprobación de origen de `/api/caja` funciona detrás del proxy de producción, porque compara con la cabecera `host`.
 - No ejecutar `npm run demo` en producción; el script ya lo impide con `NODE_ENV=production`.
 - Reemplazar `'unsafe-inline'` en los scripts de la política de contenido por un nonce por petición. Requiere un middleware y que las páginas se rendericen siempre en el servidor.

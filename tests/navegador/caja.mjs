@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 import { spawn, execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { entrarPlataforma } from "./plataforma.mjs";
 // Se ejecuta con tests/navegador/correr.mts. Apaga el servidor de verdad para probar la venta sin conexión.
 const BASE = "http://localhost:3100", DIR = process.argv[2], RAIZ = process.env.RAIZ;
 const { clave, varianteId } = JSON.parse(readFileSync(`${DIR}/caja.json`));
@@ -316,11 +317,7 @@ ok(true, "con la temporal, el cajero debe cambiarla antes de seguir");
 
 const ca = await b.newContext({ viewport: { width: 1100, height: 900 } });
 const a = await pagina(ca);
-await a.goto(`${BASE}/plataforma/ingresar`);
-await a.getByLabel("Correo").fill("admin@e2e.prueba");
-await a.getByLabel("Contraseña").fill(clave);
-await a.getByRole("button", { name: "Ingresar" }).click();
-await a.waitForURL("**/plataforma");
+await entrarPlataforma(a, BASE, "admin@e2e.prueba", clave);
 await a.getByRole("button", { name: /^Restablecer contraseña de el dueño/ }).click();
 await a.getByRole("button", { name: /^Confirmar restablecer/ }).click();
 const deDueno = await a.locator("p.font-mono").innerText();

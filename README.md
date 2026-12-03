@@ -52,6 +52,7 @@ Si el puerto 3000 está ocupado, usa `npx next dev -p 3100` y abre <http://local
 | `npm run db:subir` / `npm run db:bajar` | Enciende o apaga la base de datos, sin borrar datos |
 | `npm run db:migrar` | Aplica los cambios pendientes de la base. Ejecútalo después de actualizar el código |
 | `npm run plataforma:crear-admin -- ...` | Crea un administrador de plataforma (ver la [guía de uso](docs/GUIA_DE_USO.md)) |
+| `npm run plataforma:restablecer-doble-factor -- correo` | Restablece el doble factor de un administrador que perdió el celular |
 | `npm run negocio:crear -- ...` | Crea un negocio por terminal, como respaldo de `/plataforma` |
 | `npm run demo` | Crea los negocios y el administrador de prueba |
 | `npm run sesiones:limpiar` | Borra las sesiones vencidas. Prográmalo una vez al día en el servidor |

@@ -7,6 +7,7 @@ import { ipDeCabeceras } from "@/server/auth/limite-ip";
 import { ErrorNegocio } from "@/server/errores";
 import { COOKIE_PLATAFORMA, exigirAdministrador } from "@/server/plataforma/contexto";
 import { cambiarActivoNegocio, crearNegocioDesdePlataforma, restablecerContrasenaDueno } from "@/server/plataforma/negocios";
+import { verificarCodigoPlataforma } from "@/server/plataforma/doble-factor";
 import { cerrarSesionPlataforma, iniciarSesionPlataforma } from "@/server/plataforma/sesiones";
 import { ejecutar, type EstadoFormulario } from "./formulario";
 
@@ -31,7 +32,23 @@ export async function ingresarPlataformaAccion(_previo: { error?: string }, form
     path: "/plataforma",
     expires: sesion.expiraEn,
   });
-  redirect("/plataforma");
+  redirect("/plataforma/verificar");
+}
+
+export type EstadoCodigo = { error?: string; codigosRespaldo?: string[] };
+
+export async function verificarCodigoAccion(_previo: EstadoCodigo, formulario: FormData): Promise<EstadoCodigo> {
+  const token = (await cookies()).get(COOKIE_PLATAFORMA)?.value;
+  if (!token) redirect("/plataforma/ingresar");
+  const resultado = await verificarCodigoPlataforma(token, texto(formulario, "codigo"), ipDeCabeceras(await headers()));
+  if (resultado.ok) {
+    if (resultado.codigosRespaldo) return { codigosRespaldo: resultado.codigosRespaldo };
+    redirect("/plataforma");
+  }
+  if (resultado.bloqueado) {
+    return { error: "Demasiados intentos o la verificación venció. Vuelve a ingresar; tras varios códigos incorrectos la cuenta se bloquea 15 minutos." };
+  }
+  return { error: "El código no es correcto. Revisa que sea el actual de tu app, o usa un código de respaldo." };
 }
 
 export async function salirPlataformaAccion() {

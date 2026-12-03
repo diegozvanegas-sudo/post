@@ -20,7 +20,7 @@ src/lib/                Reglas puras, sin base de datos: marca, permisos, funcio
 src/server/db/          Conexión, conTenant, conAdmin, migrador
 src/server/auth/        Contraseñas, sesiones, su limpieza, límite por IP y contexto de la petición
 src/server/negocio/     Servicios de cada negocio: marca, usuarios, estructura, catálogo, inventario, importación, caja, ventas
-src/server/plataforma/  Administración de plataforma: sesiones, contexto y gestión de negocios
+src/server/plataforma/  Administración de plataforma: sesiones, doble factor (TOTP), contexto y gestión de negocios
 src/server/auditoria.ts Registro de auditoría
 src/app/                Pantallas: ingresar, cambiar-contrasena, plataforma y, dentro de (app), las de cada negocio
 src/app/acciones/       Server Actions: conectan los formularios con los servicios

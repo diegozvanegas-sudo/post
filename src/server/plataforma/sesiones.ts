@@ -6,14 +6,16 @@ import { MAX_INTENTOS } from "@/server/auth/sesiones";
 import { conPlataforma, type Tx } from "@/server/db/pool";
 
 export const DURACION_SESION_PLATAFORMA_MS = 8 * 60 * 60 * 1000;
-const BLOQUEO = "15 minutes";
+/** Tiempo para escribir el código tras la contraseña. */
+export const DURACION_VERIFICACION_MS = 10 * 60 * 1000;
+export const BLOQUEO = "15 minutes";
 
 // Evita que el tiempo de respuesta revele si un correo existe.
 const hashFicticio = hashContrasena(randomBytes(16).toString("hex"));
 
 export type Administrador = { id: string; nombre: string; email: string };
 
-function hashToken(token: string) {
+export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
@@ -67,15 +69,14 @@ async function iniciarSesionCuentaPlataforma(datos: { email: string; contrasena:
     await tx.query("update administradores_plataforma set intentos_fallidos = 0, bloqueado_hasta = null where id = $1", [admin.id]);
     await tx.query("delete from sesiones_plataforma where administrador_id = $1 and expira_en <= now()", [admin.id]);
 
+    // La sesión nace sin verificar: solo sirve para escribir el código del doble factor (ver doble-factor.ts).
     const token = randomBytes(32).toString("base64url");
-    const expiraEn = new Date(Date.now() + DURACION_SESION_PLATAFORMA_MS);
-    await tx.query("insert into sesiones_plataforma (administrador_id, token_hash, expira_en) values ($1, $2, $3)", [
-      admin.id,
-      hashToken(token),
-      expiraEn,
-    ]);
-    await auditarPlataforma(tx, { administradorId: admin.id, accion: "sesion.iniciada", entidad: "administrador", entidadId: admin.id });
-    return { token, expiraEn };
+    await tx.query(
+      "insert into sesiones_plataforma (administrador_id, token_hash, expira_en, verificada) values ($1, $2, $3, false)",
+      [admin.id, hashToken(token), new Date(Date.now() + DURACION_VERIFICACION_MS)],
+    );
+    await auditarPlataforma(tx, { administradorId: admin.id, accion: "sesion.contrasena_validada", entidad: "administrador", entidadId: admin.id });
+    return { token, expiraEn: new Date(Date.now() + DURACION_SESION_PLATAFORMA_MS) };
   });
 }
 
@@ -84,7 +85,7 @@ export async function validarSesionPlataforma(token: string): Promise<Administra
     const { rows } = await tx.query<Administrador>(
       `select a.id, a.nombre, a.email
        from sesiones_plataforma s join administradores_plataforma a on a.id = s.administrador_id
-       where s.token_hash = $1 and s.expira_en > now() and a.activo`,
+       where s.token_hash = $1 and s.expira_en > now() and s.verificada and a.activo`,
       [hashToken(token)],
     );
     return rows[0] ?? null;

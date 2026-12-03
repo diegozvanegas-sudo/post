@@ -11,9 +11,30 @@ import {
   validarSesionPlataforma,
   type Administrador,
 } from "@/server/plataforma/sesiones";
+import { prepararDobleFactor, restablecerDobleFactor, sesionPendiente, verificarCodigoPlataforma } from "@/server/plataforma/doble-factor";
+import { aBase32, codigoTotp, deBase32, descifrarSecreto, pasoActual, verificarTotp } from "@/server/plataforma/totp";
 import { CONTRASENA, contextoDe, negocioDePrueba } from "./ayudas";
 
 afterAll(cerrarPool);
+
+/** Contraseña y código: devuelve una sesión completa de plataforma. Activa el doble factor si hace falta. */
+async function entrarPlataforma(admin: Administrador) {
+  const sesion = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+  const activacion = await prepararDobleFactor(sesion.token);
+  let secreto: Buffer;
+  if (activacion) {
+    secreto = deBase32(activacion.clave);
+  } else {
+    // Cada código sirve una vez: se olvida el último usado para poder entrar varias veces en el mismo medio minuto.
+    const { rows } = await conAdmin((tx) =>
+      tx.query("update administradores_plataforma set totp_ultimo_paso = null where id = $1 returning totp_secreto_cifrado", [admin.id]),
+    );
+    secreto = descifrarSecreto(rows[0].totp_secreto_cifrado);
+  }
+  const resultado = await verificarCodigoPlataforma(sesion.token, codigoTotp(secreto, pasoActual()));
+  expect(resultado.ok).toBe(true);
+  return { ...sesion, secreto, codigosRespaldo: resultado.ok ? resultado.codigosRespaldo : undefined };
+}
 
 async function administrador(): Promise<Administrador> {
   const email = `admin-${randomUUID().slice(0, 8)}@plataforma.prueba`;
@@ -164,7 +185,9 @@ describe("el rol de los negocios no accede a la plataforma", () => {
 describe("sesiones de plataforma", () => {
   it("entra, valida y cierra", async () => {
     const admin = await administrador();
-    const sesion = await iniciarSesionPlataforma({ email: admin.email.toUpperCase(), contrasena: CONTRASENA });
+    const pendiente = await iniciarSesionPlataforma({ email: admin.email.toUpperCase(), contrasena: CONTRASENA });
+    expect(pendiente).not.toBeNull();
+    const sesion = await entrarPlataforma(admin);
     expect((await validarSesionPlataforma(sesion!.token))?.id).toBe(admin.id);
     expect(sesion!.expiraEn.getTime() - Date.now()).toBeLessThanOrEqual(8 * 60 * 60 * 1000);
     await cerrarSesionPlataforma(sesion!.token);
@@ -182,11 +205,11 @@ describe("sesiones de plataforma", () => {
 
   it("una sesión vencida o de un administrador inactivo no vale", async () => {
     const admin = await administrador();
-    const sesion = await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });
+    const sesion = await entrarPlataforma(admin);
     await conAdmin((tx) => tx.query("update sesiones_plataforma set expira_en = now() - interval '1 minute' where administrador_id = $1", [admin.id]));
     expect(await validarSesionPlataforma(sesion!.token)).toBeNull();
 
-    const otra = await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });
+    const otra = await entrarPlataforma(admin);
     await conAdmin((tx) => tx.query("update administradores_plataforma set activo = false where id = $1", [admin.id]));
     expect(await validarSesionPlataforma(otra!.token)).toBeNull();
   });
@@ -203,11 +226,116 @@ describe("sesiones de plataforma", () => {
     const admin = await administrador();
     await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });
     await conAdmin((tx) => tx.query("update sesiones_plataforma set expira_en = now() - interval '1 minute' where administrador_id = $1", [admin.id]));
-    const vigente = await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA });
+    const vigente = await entrarPlataforma(admin);
     await limpiarSesionesVencidas();
     const { rowCount } = await conAdmin((tx) => tx.query("select 1 from sesiones_plataforma where administrador_id = $1", [admin.id]));
     expect(rowCount).toBe(1);
     expect(await validarSesionPlataforma(vigente!.token)).not.toBeNull();
+  });
+});
+
+describe("doble factor de plataforma", () => {
+  // Vectores del RFC 6238 con SHA-1, recortados a 6 dígitos.
+  it("calcula los códigos del estándar y convierte la clave en base32", () => {
+    const secreto = Buffer.from("12345678901234567890");
+    for (const [segundos, codigo] of [[59, "287082"], [1111111109, "081804"], [1234567890, "005924"], [2000000000, "279037"]] as const) {
+      expect(codigoTotp(secreto, Math.floor(segundos / 30))).toBe(codigo);
+    }
+    expect(aBase32(Buffer.from("Hello!\xDE\xAD\xBE\xEF", "latin1"))).toBe("JBSWY3DPEHPK3PXP");
+    expect(deBase32("jbsw y3dp ehpk 3pxp").equals(Buffer.from("Hello!\xDE\xAD\xBE\xEF", "latin1"))).toBe(true);
+  });
+
+  it("acepta un paso de tolerancia y rechaza códigos viejos o ya usados", () => {
+    const secreto = Buffer.from("12345678901234567890");
+    const ahora = 1234567890 * 1000, paso = pasoActual(ahora);
+    expect(verificarTotp(secreto, codigoTotp(secreto, paso - 1), null, ahora)).toBe(paso - 1);
+    expect(verificarTotp(secreto, codigoTotp(secreto, paso + 1), null, ahora)).toBe(paso + 1);
+    expect(verificarTotp(secreto, codigoTotp(secreto, paso - 2), null, ahora)).toBeNull();
+    expect(verificarTotp(secreto, codigoTotp(secreto, paso), paso, ahora)).toBeNull();
+    expect(verificarTotp(secreto, "12345", null, ahora)).toBeNull();
+  });
+
+  it("la contraseña sola no abre la plataforma, y la espera del código dura 10 minutos", async () => {
+    const admin = await administrador();
+    const sesion = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+    expect(await validarSesionPlataforma(sesion.token)).toBeNull();
+    expect((await sesionPendiente(sesion.token))?.totpActivo).toBe(false);
+    const { rows } = await conAdmin((tx) => tx.query("select expira_en from sesiones_plataforma where administrador_id = $1", [admin.id]));
+    expect(new Date(rows[0].expira_en).getTime() - Date.now()).toBeLessThanOrEqual(10 * 60 * 1000);
+  });
+
+  it("al activarlo guarda el secreto cifrado y entrega 10 códigos de respaldo guardados solo como hash", async () => {
+    const admin = await administrador();
+    const { secreto, codigosRespaldo } = await entrarPlataforma(admin);
+    expect(codigosRespaldo).toHaveLength(10);
+    const { rows } = await conAdmin((tx) => tx.query("select totp_activo, totp_secreto_cifrado from administradores_plataforma where id = $1", [admin.id]));
+    expect(rows[0].totp_activo).toBe(true);
+    expect(rows[0].totp_secreto_cifrado).not.toContain(aBase32(secreto));
+    const codigos = await conAdmin((tx) => tx.query("select codigo_hash from codigos_respaldo_plataforma where administrador_id = $1", [admin.id]));
+    expect(codigos.rowCount).toBe(10);
+    expect(codigos.rows.map((f) => f.codigo_hash)).not.toContain(codigosRespaldo![0]);
+    const auditoria = await conAdmin((tx) => tx.query("select accion from auditoria_plataforma where administrador_id = $1", [admin.id]));
+    expect(auditoria.rows.map((f) => f.accion)).toEqual(expect.arrayContaining(["doble_factor.activado", "sesion.iniciada"]));
+  });
+
+  it("un código ya usado no sirve otra vez, y un código de respaldo sirve una sola vez", async () => {
+    const admin = await administrador();
+    const { secreto, codigosRespaldo } = await entrarPlataforma(admin);
+    const { rows } = await conAdmin((tx) => tx.query("select totp_ultimo_paso from administradores_plataforma where id = $1", [admin.id]));
+    const usado = codigoTotp(secreto, Number(rows[0].totp_ultimo_paso));
+    const otra = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+    expect((await verificarCodigoPlataforma(otra.token, usado)).ok).toBe(false);
+
+    expect((await verificarCodigoPlataforma(otra.token, codigosRespaldo![0].toLowerCase())).ok).toBe(true);
+    expect(await validarSesionPlataforma(otra.token)).not.toBeNull();
+    const tercera = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+    expect((await verificarCodigoPlataforma(tercera.token, codigosRespaldo![0])).ok).toBe(false);
+  });
+
+  it("al activarlo no acepta códigos de respaldo, solo el de la app", async () => {
+    const admin = await administrador();
+    const sesion = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+    await prepararDobleFactor(sesion.token);
+    expect((await verificarCodigoPlataforma(sesion.token, "AAAAA-AAAAA")).ok).toBe(false);
+    expect(await validarSesionPlataforma(sesion.token)).toBeNull();
+  });
+
+  it("tras 5 códigos incorrectos bloquea la cuenta y anula la espera, aunque luego llegue el correcto", async () => {
+    const admin = await administrador();
+    const { secreto } = await entrarPlataforma(admin);
+    await conAdmin((tx) => tx.query("update administradores_plataforma set totp_ultimo_paso = null where id = $1", [admin.id]));
+    const sesion = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+    const resultados = [];
+    for (let i = 0; i < MAX_INTENTOS; i++) resultados.push(await verificarCodigoPlataforma(sesion.token, "000000"));
+    expect(resultados.at(-1)).toEqual({ ok: false, bloqueado: true });
+    expect((await verificarCodigoPlataforma(sesion.token, codigoTotp(secreto, pasoActual()))).ok).toBe(false);
+    expect(await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA })).toBeNull();
+  });
+
+  it("una IP bloqueada no puede verificar códigos", async () => {
+    const admin = await administrador();
+    const { secreto } = await entrarPlataforma(admin);
+    await conAdmin((tx) => tx.query("update administradores_plataforma set totp_ultimo_paso = null where id = $1", [admin.id]));
+    const sesion = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+    const ip = `prueba-${randomUUID()}`;
+    for (let i = 0; i < 20; i++) await iniciarSesionPlataforma({ email: `nadie${i}@x.prueba`, contrasena: "x", ip });
+    expect((await verificarCodigoPlataforma(sesion.token, codigoTotp(secreto, pasoActual()), ip)).ok).toBe(false);
+  });
+
+  it("restablecerlo por terminal cierra sus sesiones y obliga a activarlo de nuevo", async () => {
+    const admin = await administrador();
+    const { token } = await entrarPlataforma(admin);
+    expect(await conAdmin((tx) => restablecerDobleFactor(tx, admin.email.toUpperCase()))).toBe(true);
+    expect(await validarSesionPlataforma(token)).toBeNull();
+    const codigos = await conAdmin((tx) => tx.query("select 1 from codigos_respaldo_plataforma where administrador_id = $1", [admin.id]));
+    expect(codigos.rowCount).toBe(0);
+    const sesion = (await iniciarSesionPlataforma({ email: admin.email, contrasena: CONTRASENA }))!;
+    expect((await sesionPendiente(sesion.token))?.totpActivo).toBe(false);
+    expect(await conAdmin((tx) => restablecerDobleFactor(tx, "nadie@x.prueba"))).toBe(false);
+  });
+
+  it("pos_app no puede leer los códigos de respaldo", async () => {
+    await expect(obtenerPool().query("select * from codigos_respaldo_plataforma")).rejects.toThrow(/permission denied/);
   });
 });
 

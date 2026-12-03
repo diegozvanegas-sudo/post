@@ -31,9 +31,10 @@ Los datos de clientes y ventas quedarán con ese proveedor: revisa la política 
 - [ ] Confirmar que la venta sin conexión funciona sobre el dominio real.
 - [ ] Publicar detrás de un proxy que agregue la IP real al final de `x-forwarded-for` (Caddy y Nginx con `proxy_add_x_forwarded_for` lo hacen). Sin proxy, el límite por IP se puede evitar. Si el proxy usa otra cabecera, configúrala en `POS_CABECERA_IP`.
 
+- [ ] Definir `POS_CLAVE_DOBLE_FACTOR` con 32 bytes aleatorios (por ejemplo, `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`) y guardar una copia fuera del servidor. Sin ella, `/plataforma` no deja entrar.
+
 **Muy recomendado**
 
-- [ ] Doble factor para los administradores de plataforma.
 - [ ] Encabezados de seguridad (CSP y otros).
 - [ ] Registro de errores y aviso si el sitio se cae.
 - [ ] Programar `npm run sesiones:limpiar` una vez al día. La web también limpia al iniciar sesión, pero un sitio con pocos ingresos acumula sesiones vencidas.

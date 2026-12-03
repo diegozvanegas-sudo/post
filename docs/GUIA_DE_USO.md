@@ -18,7 +18,25 @@ El comando muestra la contraseña **una sola vez**. Guárdala en un gestor de co
 
 ### Entrar
 
-Abre `/plataforma`. La sesión dura 8 horas, y tras 5 contraseñas incorrectas seguidas la cuenta se bloquea 15 minutos.
+Abre `/plataforma`. Además de la contraseña, la plataforma pide un código de 6 dígitos de una app en tu celular (doble factor). La sesión dura 8 horas. Tras 5 contraseñas o 5 códigos incorrectos seguidos, la cuenta se bloquea 15 minutos.
+
+**La primera vez** activas el doble factor:
+
+1. Instala en tu celular una app de códigos, como Google Authenticator o Microsoft Authenticator.
+2. Entra con tu correo y contraseña. La pantalla muestra una clave de letras y números.
+3. En la app, agrega una cuenta con "clave de configuración", escribe esa clave y elige "por tiempo". Si abriste la página en el mismo celular, usa el enlace.
+4. Escribe el código de 6 dígitos que muestra la app y usa **Activar y entrar**.
+5. Guarda los 10 **códigos de respaldo** en un lugar seguro fuera del celular (papel o gestor de contraseñas). No se vuelven a mostrar. Cada uno sirve una vez, si no tienes el celular a mano.
+
+**Las demás veces**, tras la contraseña escribe el código actual de la app. Tienes 10 minutos.
+
+**Si pierdes el celular y los códigos de respaldo**, alguien con acceso a la terminal del servidor ejecuta:
+
+```powershell
+npm run plataforma:restablecer-doble-factor -- tu@correo.com
+```
+
+Eso cierra tus sesiones, y al entrar activas el doble factor de nuevo.
 
 ### Crear un negocio
 

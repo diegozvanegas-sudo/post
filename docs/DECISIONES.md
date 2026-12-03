@@ -227,3 +227,9 @@
 - **Motivo:** el límite por cuenta permite bloquear a alguien a propósito conociendo su correo, y no frena a quien prueba muchas cuentas o negocios desde un mismo equipo.
 - **Alternativas evaluadas:** configurarlo por negocio, como las demás reglas. No sirve: una misma IP prueba contra todos los negocios, y quien ataca ni siquiera necesita un negocio que exista.
 - **Consecuencias:** 20 fallos en 15 minutos por IP, para negocios y plataforma, ajustables con `POS_MAX_FALLOS_IP` y `POS_VENTANA_IP_MINUTOS`. La IP es la última entrada de `x-forwarded-for` (o de `POS_CABECERA_IP`). Solo es confiable detrás de un proxy: sin él, el navegador escribe esa cabecera. Sin IP no se aplica. Se guarda su hash y se borra al día siguiente.
+
+## 2026-12-03 — Doble factor de plataforma con TOTP y sin dependencias
+
+- **Motivo:** la cuenta de plataforma controla el acceso a todos los negocios y puede restablecer la contraseña de cualquier dueño.
+- **Alternativas evaluadas:** una librería con código QR, que es más cómoda pero suma una dependencia que hay que mantener; y códigos por correo o SMS, que requieren un servicio que no existe.
+- **Consecuencias:** la clave se escribe a mano en la app o se abre con un enlace `otpauth://` desde el mismo celular. No hay QR. Es obligatorio para todo administrador de plataforma, sin opción de apagarlo: no es una regla de un negocio sino de la cuenta que los controla a todos.

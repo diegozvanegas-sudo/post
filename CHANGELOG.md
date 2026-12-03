@@ -1,5 +1,17 @@
 # Cambios
 
+## 2026-12-03 — Doble factor para los administradores de plataforma
+
+**Añadido**
+
+- `/plataforma` pide, además de la contraseña, un código de 6 dígitos de una app de autenticación. La primera vez se activa y entrega 10 códigos de respaldo. No usa dependencias nuevas.
+- `npm run plataforma:restablecer-doble-factor -- correo` para quien perdió el celular.
+- Variable de entorno `POS_CLAVE_DOBLE_FACTOR`, obligatoria en producción. Migración `0016_doble_factor_plataforma.sql`: ejecuta `npm run db:migrar`.
+
+**Cambiado**
+
+- Las sesiones de plataforma abiertas antes de esta versión deben verificarse con el código.
+
 ## 2026-12-03 — Límite de ingreso por dirección IP
 
 **Añadido**

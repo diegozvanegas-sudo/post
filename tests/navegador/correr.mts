@@ -1,6 +1,7 @@
 // Recorrido de la caja en Chrome real, con una base temporal que se borra al terminar.
 // Requiere `npm run build`, Docker encendido y Chrome instalado.
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,7 +19,9 @@ const urls = {
 };
 const salida = mkdtempSync(path.join(tmpdir(), "pos-e2e-"));
 const raiz = process.cwd();
-const env = { ...process.env, ...urls, SALIDA: path.join(salida, "caja.json"), RAIZ: raiz };
+// El servidor corre en modo producción, que exige la clave del doble factor: la prueba usa una propia si falta.
+const POS_CLAVE_DOBLE_FACTOR = process.env.POS_CLAVE_DOBLE_FACTOR || randomBytes(32).toString("base64");
+const env = { ...process.env, ...urls, POS_CLAVE_DOBLE_FACTOR, SALIDA: path.join(salida, "caja.json"), RAIZ: raiz };
 // Sin argumento recorre la caja; con "casos", un día completo de una tienda de accesorios;
 // con "etapas", las etapas 1 y 2 y la administración de plataforma.
 const RECORRIDOS: Record<string, { script: string; preparar: string }> = {
