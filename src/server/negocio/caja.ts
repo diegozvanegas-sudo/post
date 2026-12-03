@@ -103,7 +103,7 @@ export async function abrirTurno(actor: Actor, entrada: unknown) {
   const datos = validar(z.object({ cajaId: z.uuid("Elige una caja"), base: campoDecimal(2, "el dinero inicial") }), entrada);
   try {
     return await conTenant(actor.tenantId, async (tx) => {
-      const caja = await tx.query("select 1 from cajas where id = $1 and activo", [datos.cajaId]);
+      const caja = await tx.query("select 1 from cajas where id = $1 and activo for share", [datos.cajaId]);
       if (!caja.rowCount) throw new ErrorNegocio("Caja no encontrada.");
       const { rows } = await tx.query<{ id: string }>(
         "insert into turnos_caja (tenant_id, caja_id, base, abierto_por) values ($1, $2, $3, $4) returning id",

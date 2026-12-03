@@ -198,6 +198,15 @@ Disponible en los negocios con la función de venta en mostrador, como el perfil
 
 Abrir la caja requiere conexión. Ábrela antes de empezar, aunque el internet sea inestable.
 
+### Agregar o desactivar cajas
+
+El dueño y el administrador lo hacen en **Panel → Administrar cajas** (también desde **Configurar ventas**).
+
+- **Agregar caja:** escribe el nombre y pulsa **Agregar caja**. Recibe la siguiente serie (C2, C3…), que numera sus recibos y no cambia nunca. No puede haber dos cajas con el mismo nombre.
+- **Cambiar el nombre:** escribe el nuevo y pulsa **Guardar**. La serie sigue igual.
+- **Desactivar:** la caja deja de aparecer para vender y abrir turno, pero sus ventas y cierres se conservan. Solo se puede con el turno cerrado, y siempre queda al menos una caja activa. Si un equipo vendió sin internet en esa caja, esas ventas se aceptan al volver la conexión y quedan por revisar.
+- Las cajas no se borran. **Activar** la devuelve a la caja.
+
 ### Registrar una venta
 
 1. Escanea el código de barras, o escribe el nombre o el SKU. Escanear otra vez el mismo producto suma uno a la cantidad. La búsqueda muestra las existencias; sin conexión, son las de la última actualización.
@@ -333,7 +342,7 @@ El modo sin conexión solo funciona con la versión compilada (`npm run build` y
 - Cambiar la tasa de un impuesto. Desactívalo y crea otro.
 - Cambiar el rol de un usuario, o restablecer la contraseña de un administrador de plataforma.
 - Cambiar la contraseña de un administrador de plataforma, o consultar su auditoría, desde una pantalla.
-- Crear más sucursales, bodegas o cajas, o cambiar sus nombres.
+- Crear más sucursales o bodegas, o cambiar sus nombres. Las cajas sí: ver **Agregar o desactivar cajas**.
 - Activar o desactivar funciones de un negocio desde una pantalla.
 - Consultar la auditoría desde una pantalla. Ya se registra en la base de datos.
 - Entrar por subdominio o dominio propio. Hoy se entra con el código del negocio.

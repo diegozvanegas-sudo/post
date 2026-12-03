@@ -1,4 +1,4 @@
-// Un día de un minimercado de barrio con dos cajas a la vez, productos por peso, tres tarifas de IVA y un corte de internet.
+// Un día de un minimercado de barrio con dos cajas a la vez, productos por peso, tres tarifas de IVA y un corte de internet. La dueña crea la Caja 2 desde la pantalla.
 // Las líneas por peso se redondean hacia abajo a $ 50, el valor por defecto, y en el caso 10b a $ 100.
 // Cada valor esperado se calculó a mano. Se ejecuta con `npm run test:minimercado`. Un caso que falla no detiene los siguientes.
 import { chromium } from "playwright-core";
@@ -112,6 +112,34 @@ const pesos = (centavos) => {
   return `${centavos < 0 ? "-" : ""}${entero}${resto ? `,${String(resto).padStart(2, "0")}` : ""}`;
 };
 
+const tarjetaCaja = (nombre) => d.getByRole("listitem").filter({ has: d.getByRole("heading", { name: nombre, exact: true }) });
+
+await caso("0. La dueña crea la Caja 2 desde su celular", async () => {
+  await d.setViewportSize({ width: 375, height: 800 });
+  await d.goto(`${BASE}/panel`);
+  await d.getByRole("link", { name: "Administrar cajas" }).click();
+  await d.waitForURL("**/configuracion/cajas");
+  await d.getByLabel("Nombre de la caja").fill("caja 1");
+  await d.getByRole("button", { name: "Agregar caja" }).click();
+  await d.locator("main").getByRole("alert").filter({ hasText: "Ya hay una caja con ese nombre." }).waitFor();
+  ok(true, "un nombre repetido, aunque cambien las mayúsculas, se rechaza");
+  await d.getByLabel("Nombre de la caja").fill("Caja 2");
+  await d.getByRole("button", { name: "Agregar caja" }).click();
+  await tarjetaCaja("Caja 2").waitFor();
+  ok((await tarjetaCaja("Caja 2").innerText()).includes("Serie C2"), "la Caja 2 recibe la serie C2");
+  await d.getByLabel("Nombre de la caja").fill("Caja de prueba");
+  await d.getByRole("button", { name: "Agregar caja" }).click();
+  await tarjetaCaja("Caja de prueba").waitFor();
+  await d.getByRole("button", { name: "Desactivar Caja de prueba", exact: true }).click();
+  await d.getByRole("button", { name: "Activar Caja de prueba", exact: true }).waitFor();
+  ok(await d.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "la pantalla de cajas cabe en 375 px");
+  await d.screenshot({ path: `${DIR}/cajas-celular.png`, fullPage: true });
+  await l.goto(`${BASE}/caja/turno`);
+  await l.getByLabel("Dinero inicial en Caja 2").waitFor();
+  ok(!(await l.locator("main").innerText()).includes("Caja de prueba"), "la caja desactivada no aparece para abrir turno");
+  await d.setViewportSize({ width: 1100, height: 900 });
+});
+
 await caso("1. Abren las dos cajas: Ana la 1 y Luis la 2, en su celular", async () => {
   await a.goto(`${BASE}/caja/turno`);
   await a.getByLabel("Dinero inicial en Caja 1").fill("100000");
@@ -127,6 +155,12 @@ await caso("1. Abren las dos cajas: Ana la 1 y Luis la 2, en su celular", async 
   await abrirCaja(a, "Caja 1");
   await abrirCaja(l, "Caja 2");
   ok(await l.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "la caja cabe en el celular de Luis (390 px)");
+  await d.goto(`${BASE}/configuracion/cajas`);
+  ok((await tarjetaCaja("Caja 2").innerText()).includes("turno abierto"), "la dueña ve la Caja 2 con turno abierto");
+  await d.getByRole("button", { name: "Desactivar Caja 2", exact: true }).click();
+  await tarjetaCaja("Caja 2").getByRole("alert").filter({ hasText: "Cierra el turno" }).waitFor();
+  ok(true, "no deja desactivar una caja con el turno abierto");
+  await d.screenshot({ path: `${DIR}/cajas-pc.png`, fullPage: true });
 });
 
 await caso("2. Queso por peso y dos gaseosas por código de barras, con billete de 20.000", async () => {

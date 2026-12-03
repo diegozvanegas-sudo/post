@@ -29,6 +29,7 @@
 - Devoluciones del cajero cuando el dueño lo activa, con plazo, valor máximo y revisión configurables.
 - Cambio de producto en un solo paso desde la venta, con la diferencia cobrada o entregada en efectivo.
 - Seguridad de ingreso: límite por dirección IP además del límite por cuenta, borrado periódico de sesiones vencidas y doble factor obligatorio para los administradores de plataforma.
+- Cajas en `/configuracion/cajas`: agregar, renombrar, desactivar y activar, para dueño y administrador.
 - Configuración de ventas en `/configuracion/ventas`: medios de pago, cierre a ciegas, descuentos, zona horaria, existencias, precio libre, devoluciones del cajero y cambios.
 
 ## Entorno
@@ -61,7 +62,7 @@
 **Deuda conocida**
 
 - Cambiar roles.
-- Pantallas para crear sucursales, bodegas y cajas, ajustar funciones y consultar la auditoría.
+- Pantallas para crear sucursales y bodegas, ajustar funciones y consultar la auditoría.
 - Subdominios por negocio y carga de logos.
 - Traslados entre bodegas y actualización de productos por importación.
 - Fotos de productos.
@@ -74,7 +75,6 @@
 - Garantías: no se guarda a quién se le vendió ni el vencimiento. El cliente debe traer el recibo.
 - Nequi y Daviplata entran juntos como Transferencia.
 - Con muchos modelos parecidos sin código de barras, buscar por nombre es más lento. No se probó con un cajero real.
-- Una segunda caja todavía se crea en la base, no desde una pantalla.
 
 
 ## Problemas conocidos
@@ -89,4 +89,4 @@ Hacer el piloto de un día siguiendo [PILOTO.md](PILOTO.md), y confirmar con un 
 
 Antes de usar `/plataforma` con `npm start`, agrega `POS_CLAVE_DOBLE_FACTOR` al `.env` (ver [DESPLIEGUE.md](DESPLIEGUE.md)). Sin ella, la plataforma no deja entrar en modo producción.
 
-Última verificación (2026-12-03): 260 de 260 pruebas automatizadas, tipos y lint sin errores y compilación correcta. En Chrome: 60 de 60 comprobaciones de la caja, 52 de 52 en el día de la tienda de accesorios, 65 de 65 en las etapas 1 y 2 y plataforma, y 44 de 44 en el día del minimercado, ya con el redondeo de los productos por peso. Respaldo y restauración probados en la base local (2026-11-02).
+Última verificación (2026-12-03): 268 de 268 pruebas automatizadas, tipos y lint sin errores y compilación correcta. En Chrome: 60 de 60 comprobaciones de la caja, 52 de 52 en el día de la tienda de accesorios, 65 de 65 en las etapas 1 y 2 y plataforma, y 50 de 50 en el día del minimercado, con el redondeo de los productos por peso y la Caja 2 creada desde la pantalla. Respaldo y restauración probados en la base local (2026-11-02).

@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { Client } from "pg";
-import { cerrarPool, conAdmin } from "../../src/server/db/pool";
+import { cerrarPool } from "../../src/server/db/pool";
 import { aplicarMigraciones } from "../../src/server/db/migrar";
 import { crearProducto, listarImpuestos } from "../../src/server/negocio/catalogo";
 import { obtenerEstructura } from "../../src/server/negocio/estructura";
@@ -36,9 +36,8 @@ await guardarAjustesUsuarios(duena, { cambiarContrasenaInicial: false });
 await crearUsuario(duena, { nombre: "Ana", email: "ana@e2e.prueba", contrasena: clave, rol: "cajero" });
 await crearUsuario(duena, { nombre: "Luis", email: "luis@e2e.prueba", contrasena: clave, rol: "cajero" });
 
-// Todavía no hay pantalla para crear cajas: la segunda se agrega directo en la base temporal.
-const { sucursales, bodegas } = await obtenerEstructura({ tenantId });
-await conAdmin((tx) => tx.query("insert into cajas (tenant_id, sucursal_id, nombre) values ($1, $2, 'Caja 2')", [tenantId, sucursales[0].id]));
+// La segunda caja la crea la dueña desde la pantalla, en el caso 0 del recorrido.
+const { bodegas } = await obtenerEstructura({ tenantId });
 
 const impuestos = await listarImpuestos(duena);
 const tasa = (nombre: string) => impuestos.find((i) => i.nombre === nombre)!.id;

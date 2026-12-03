@@ -1,5 +1,16 @@
 # Cambios
 
+## 2026-12-03 — Pantalla de cajas
+
+**Añadido**
+
+- **Administrar cajas** (`/configuracion/cajas`), para dueño y administrador: agregar, renombrar, desactivar y activar cajas, en celular y en PC. Cada caja nueva recibe la siguiente serie (C2, C3…), que no cambia. No se desactiva una caja con turno abierto ni la última activa. Queda en la auditoría. Sin migración.
+
+**Cambiado**
+
+- Abrir un turno bloquea la caja mientras lo hace, para que no se abra uno en una caja que se está desactivando.
+- `test:minimercado` crea la Caja 2 desde la pantalla: 17 casos y 50 comprobaciones.
+
 ## 2026-12-03 — Redondeo de los productos por peso
 
 **Cambiado**

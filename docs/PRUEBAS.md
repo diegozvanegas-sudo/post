@@ -21,14 +21,14 @@ npm run test:minimercado
 
 | Verificación | Resultado |
 |---|---|
-| `npm test` | 260 de 260 superadas |
+| `npm test` | 268 de 268 superadas |
 | `npm run typecheck` | Sin errores |
 | `npm run lint` | Sin errores ni advertencias |
 | `npm run build` | Compila, sin avisos de seguridad |
 | Caja en Chrome real, sin ventana (`test:navegador`) | 60 de 60 comprobaciones |
 | Etapas 1 y 2 y plataforma, con doble factor y límite por IP (`test:etapas`) | 17 casos y 65 comprobaciones |
 | Día completo de una tienda de accesorios (`test:casos`) | 24 casos y 52 comprobaciones, con 3.000 referencias. Ver [CASOS_REALES.md](CASOS_REALES.md) |
-| Día completo de un minimercado con dos cajas y productos por peso (`test:minimercado`) | 16 casos y 44 comprobaciones. Ver [CASOS_REALES.md](CASOS_REALES.md#casos-reales-un-día-en-un-minimercado-de-barrio) |
+| Día completo de un minimercado con dos cajas y productos por peso (`test:minimercado`) | 17 casos y 50 comprobaciones. Ver [CASOS_REALES.md](CASOS_REALES.md#casos-reales-un-día-en-un-minimercado-de-barrio) |
 | Respaldo y restauración en base temporal, con la base local | Mismos conteos y políticas (2026-11-02) |
 
 ## Pruebas automatizadas
@@ -39,6 +39,7 @@ npm run test:minimercado
 | [tests/sesiones.test.ts](../tests/sesiones.test.ts) | Entrada, rechazo, entrada por otro negocio, bloqueo, vencimiento, cierre, usuarios y negocios desactivados, limpieza de sesiones vencidas y límite por IP |
 | [tests/negocio.test.ts](../tests/negocio.test.ts) | Creación de negocios, marca, contraste, intentos de inyección, permisos, usuarios, contraseña inicial y auditoría |
 | [tests/catalogo.test.ts](../tests/catalogo.test.ts) | Decimales exactos, CSV, productos, variantes, permisos y costos, movimientos, salidas simultáneas, reintentos e importación todo o nada |
+| [tests/cajas.test.ts](../tests/cajas.test.ts) | Crear, renombrar, desactivar y activar cajas: series consecutivas aun creando al mismo tiempo, nombres repetidos, turno abierto, última caja activa, venta sin conexión de una caja desactivada, permisos, aislamiento y auditoría |
 | [tests/plataforma.test.ts](../tests/plataforma.test.ts) | Separación entre roles y sesiones, creación todo o nada, desactivación inmediata, contraseña temporal y cambio de contraseña. Doble factor: vectores del RFC 6238, tolerancia, código reusado, códigos de respaldo de un uso, bloqueo, IP, restablecimiento y secreto cifrado |
 | [tests/ventas.test.ts](../tests/ventas.test.ts) | Cálculo exacto, reintentos y envíos simultáneos, último producto, en línea contra sin conexión, consecutivos, anulación y devolución por partes, cierre de caja por medio de pago, resumen del día y ganancia, precio libre y Varios, devoluciones del cajero con plazo y tope, cambios de producto todo o nada, medios de pago y cierre configurables, descuentos del cajero con tope exacto, zona horaria del negocio, permisos, aislamiento e inmutabilidad en la base |
 

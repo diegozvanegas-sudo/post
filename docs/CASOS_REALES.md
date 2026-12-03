@@ -93,13 +93,14 @@ Se ejecuta con `npm run build` y luego `npm run test:minimercado`, sobre una bas
 ## Antes de empezar
 
 - Catálogo: queso campesino ($ 18.900/kg, sin IVA), tomate ($ 4.000/kg, sin IVA), arroz ($ 2.900, IVA 5 %), gaseosa ($ 2.500, IVA 19 %), pan tajado ($ 6.200, IVA 19 %), huevos ($ 16.500, sin IVA) y leche ($ 4.300, IVA 5 %).
-- Ana abre la **Caja 1** con $ 100.000 y Luis la **Caja 2** con $ 50.000. La segunda caja se crea directo en la base, porque aún no hay pantalla para crear cajas.
+- Ana abre la **Caja 1** con $ 100.000 y Luis la **Caja 2** con $ 50.000. La dueña crea la Caja 2 desde **Administrar cajas**, en su celular.
 
 ## Los casos
 
 | # | Situación | Esperado |
 |---|---|---|
-| 1 | Abren las dos cajas al tiempo | Dos turnos abiertos. La caja cabe en 390 px |
+| 0 | La dueña crea la Caja 2 y una de prueba que desactiva, en 375 px | Series C2 y C3; un nombre repetido se rechaza; la caja desactivada no aparece para abrir turno |
+| 1 | Abren las dos cajas al tiempo | Dos turnos abiertos. La caja cabe en 390 px. La Caja 2 no se puede desactivar con el turno abierto |
 | 2 | 0,750 kg de queso y dos gaseosas por código de barras, con billete de $ 20.000 | $ 14.175 baja a $ 14.150; total $ 19.150, cambio $ 850, IVA $ 798,32. El recibo dice "0,75 kg × $ 18.900/kg" |
 | 3 | 1,235 kg de tomate y 3 arroces; $ 10.000 en efectivo y $ 3.640 por transferencia | $ 4.940 baja a $ 4.900; total $ 13.600 con $ 3.600 por transferencia, IVA del 5 % $ 414,29 |
 | 4 | 0,333 kg de queso, con $ 6.300 | $ 6.293,70 baja a $ 6.250, cambio $ 50 |
@@ -118,13 +119,13 @@ Se ejecuta con `npm run build` y luego `npm run test:minimercado`, sobre una bas
 
 ## Lo que la prueba encontró
 
-Los hallazgos 1 a 4 quedaron resueltos el 2026-12-03 (ver el [CHANGELOG](../CHANGELOG.md)). La regla de redondeo es provisional hasta que la confirme el contador.
+Los hallazgos 1 a 5 quedaron resueltos el 2026-12-03 (ver el [CHANGELOG](../CHANGELOG.md)). La regla de redondeo es provisional hasta que la confirme el contador.
 
 1. **Resuelto. Centavos en efectivo.** Un peso como 0,333 kg deja totales con centavos ($ 6.293,70). En Colombia no circulan monedas de centavos, así que el cajero no puede entregar $ 6,30, y el cierre espera centavos que nadie puede contar. Opciones: redondear el total en efectivo a los $ 50 o $ 100 más cercanos, o redondear el valor de cada línea por peso al peso entero. Conviene decidirlo con el contador. *Se decidió redondear hacia abajo cada línea por peso, por defecto a $ 50, configurable por negocio. Ver [DECISIONES.md](DECISIONES.md).*
 2. **Resuelto. Los centavos se muestran sin el cero final:** $ 6.293,7 en lugar de $ 6.293,70, en la caja, el recibo, el cierre y el resumen. Es a propósito en el código, pero en un recibo se lee como un error. *Ahora se muestran con dos cifras.*
 3. **Resuelto. El recibo no dice la unidad:** muestra "0,75 × $ 18.900" en lugar de "0,75 kg × $ 18.900/kg". En la pantalla de la caja sí aparece "/ kg". *Ahora el recibo la muestra.*
 4. **Resuelto. La hora del recibo se parte en dos líneas** en papel angosto ("12:58:27" y "p. m." abajo). *Ahora cabe en una línea en 80 mm.*
-5. **Crear una segunda caja** todavía requiere tocar la base. Ya estaba en la deuda conocida.
+5. **Resuelto. Crear una segunda caja** todavía requiere tocar la base. *Ahora se hace en **Administrar cajas** (2026-12-03).*
 
 Funcionó como se esperaba: el cálculo por peso con tres decimales, el IVA por tarifa y por línea, el pago mixto, la tarjeta, el doble clic, las dos cajas a la vez, la venta sin internet sin duplicados, la devolución parcial por peso, la anulación en la caja correcta, los dos cierres y el resumen.
 

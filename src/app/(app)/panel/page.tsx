@@ -1,4 +1,5 @@
-import { NOMBRE_ROL } from "@/lib/permisos";
+import Link from "next/link";
+import { NOMBRE_ROL, puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
 import { obtenerEstructura } from "@/server/negocio/estructura";
 
@@ -33,6 +34,11 @@ export default async function Panel() {
             </div>
           ))}
         </div>
+        {puede(contexto.usuario.rol, "ventas:configurar") && (
+          <p>
+            <Link href="/configuracion/cajas" className="underline">Administrar cajas</Link>
+          </p>
+        )}
       </section>
     </>
   );

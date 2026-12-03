@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { puede } from "@/lib/permisos";
 import { exigirContexto } from "@/server/auth/contexto";
@@ -11,6 +12,9 @@ export default async function PaginaConfiguracionVentas() {
   return (
     <>
       <h1 className="text-2xl font-bold">Configurar ventas</h1>
+      <p>
+        <Link href="/configuracion/cajas" className="underline">Administrar cajas</Link>
+      </p>
       <FormularioVentas configuracion={configuracion} />
     </>
   );
